@@ -127,15 +127,11 @@ Its dual only involves inner products, that is the kernel:
 
 With multipliers $`\alpha_i \ge 0`$ for the margin constraints and $`\beta_i \ge 0`$ for the positivity of the slacks, the Lagrangian is
 
-$$
-\mathcal{L}(w, \xi, \rho; \alpha, \beta) = \frac{1}{2} \| w \|^2 + \frac{1}{\nu N} \sum_i \xi_i - \rho - \sum_i \alpha_i \big( \langle w, \phi(x_i) \rangle - \rho + \xi_i \big) - \sum_i \beta_i \, \xi_i .
-$$
+$`\mathcal{L}(w, \xi, \rho; \alpha, \beta) = \frac{1}{2} \| w \|^2 + \frac{1}{\nu N} \sum_i \xi_i - \rho - \sum_i \alpha_i \big( \langle w, \phi(x_i) \rangle - \rho + \xi_i \big) - \sum_i \beta_i \, \xi_i .`$
 
 Setting the derivatives with respect to $`w`$, $`\xi_i`$ and $`\rho`$ to zero gives
 
-$$
-w = \sum_{i} \alpha_i \, \phi(x_i) , \qquad \alpha_i = \frac{1}{\nu N} - \beta_i \;\le\; \frac{1}{\nu N} , \qquad \sum_{i} \alpha_i = 1 .
-$$
+$`w = \sum_{i} \alpha_i \, \phi(x_i) , \qquad \alpha_i = \frac{1}{\nu N} - \beta_i \;\le\; \frac{1}{\nu N} , \qquad \sum_{i} \alpha_i = 1 .`$
 
 Substituting back eliminates $`w`$, $`\xi`$ and $`\rho`$ and leaves the dual below.
 
