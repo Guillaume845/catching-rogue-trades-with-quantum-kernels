@@ -1,0 +1,1201 @@
+% English translation of the PSC INF final report (Ecole polytechnique, April 2026).
+% The original French report is report/psc_final_report_fr.pdf.
+% Compile with pdflatex (twice, for the table of contents).
+\documentclass[a4paper]{article}
+
+\usepackage[a4paper, fancysections, titlepage]{polytechnique}
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb}
+\usepackage{braket}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{rotating}
+\usepackage{tikz}
+\usepackage{quantikz}
+\usetikzlibrary{positioning, arrows.meta, fit}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\setlength{\emergencystretch}{2em}
+% Bullet labels for nested lists (the LaTeX default for level 2 is a dash).
+\renewcommand{\labelitemii}{$\circ$}
+\renewcommand{\labelitemiii}{$\diamond$}
+\renewcommand{\labelitemiv}{$\cdot$}
+
+\title[PSC INF Final Report]{Quantum Machine Learning for Bank Fraud Detection}
+\subtitle{PSC INF final report}
+\date{April 2026}
+\author{Hannah Faucheu, Guillaume Henrotte, Achim Kobena Dongo, Tancr\`ede Tonini, Kristen Boitier, Stanislas Mischler}
+\logo{bnp_paribas_logo}
+
+% Title page: same layout as polytechnique.sty, with slightly tighter vertical
+% spacing to make room for the translation note.
+\renewcommand{\titlepagelayout}{
+        \noindent\makebox[\textwidth][c]{%
+          \raisebox{-\totalheight}[0pt][0pt]{%
+            \color{bleu303pale}%
+            \includegraphics[height=\hauteurlogopage]{\polyarmes}}}
+        \vspace*{0.125\textheight}
+        \begin{center}
+            \Huge\sffamily\bfseries\color{bleu303}
+            \MakeUppercaseWithNewline{\polytitresave}\\
+            \vspace*{0.17\textheight}
+            \LARGE\hspace{0cm}\polysoustitresave\\
+            \vspace*{0.12\textheight}
+            \Large\mdseries\hspace{0cm}\polydatesave\\
+            \includegraphics{\polyfiletcourtbleu}
+            \\[0.4\baselineskip]
+            \rmfamily\hspace{0cm}\polyauthorsave\\[1.2\baselineskip]
+            \normalsize\itshape English translation of the original French report (April 2026).\\[\fill]
+            \upshape$\;$\titlepagebottomline{}
+            \vspace*{-0.5\margebas}
+        \end{center}
+        \thispagestyle{empty}
+        \clearpage
+}
+
+\begin{document}
+\maketitle
+
+% ===========================================================================
+\section*{Executive Summary}
+
+Bank fraud detection is a major operational challenge for large financial institutions: the sheer volume of transactions to be processed in real time, combined with the scarcity and constant evolution of fraudulent behaviour, pushes classical machine learning methods to their limits. Quantum computing, and more specifically Quantum Machine Learning (QML), is a promising avenue for overcoming these limits, in particular thanks to its theoretical ability to process large volumes of data in very high-dimensional spaces. The economic weight of the banking sector is, moreover, a natural driver for accelerating the maturation of this technology.
+
+This report presents the work carried out in collaboration with BNP Paribas as part of the PSC INF. We conducted an extensive study of the quantum and hybrid algorithms applicable to fraud detection: variational quantum clustering (VQC), the Quantum One-Class SVM (Q-OCSVM), quantum generative adversarial networks (QGANs), and a cascade detection architecture. Among our most notable results, the third version of the VQC reaches an F1 score of 0.80 with perfect recall on a subset of fraudulent transactions, outperforming classical $k$-means. Applied to real BNP Paribas data, our hybrid pipeline isolated transactions showing weak signals consistent with documented fraud mechanisms: night-time entries, abnormal durations, backdating, or unexplained cross-border situations.
+
+The main limitation of this work lies in the maturity of the field itself: with no quantum experts available to us and a literature that is still emerging, most of our contributions rest on theoretical foundations and simulations, without validation on a real quantum processor. What we deliver to BNP Paribas is not a ready-to-deploy system, but a structured study of the possible approaches, concrete and compared implementations, and clearly identified directions for future exploration, which together form a solid basis for following the maturation of quantum machine learning in the financial sector.
+
+\newpage
+% ===========================================================================
+\section*{Acknowledgements}
+
+We wish to express our deep gratitude to all the people who guided and supported us throughout this research project on quantum Machine Learning applied to bank fraud detection.
+
+First of all, we warmly thank our tutor, Laurent Gios of BNP Paribas, for his constant follow-up and personal involvement. His kindness, his dedication and his valuable advice, both technical and operational, were essential drivers in bringing our work to completion.
+
+We sincerely thank Gilles Schaeffer, professor of computer science at \'Ecole Polytechnique and our point of contact for this project at the X. The time he gave us during our meetings and his guidance allowed us to refocus our objectives and to stabilise the direction of our research when the project was becoming scattered.
+
+We also thank Kirthanaa Indumathi, data analyst at BNP Paribas, for attending our working meetings. Her pertinent questions and outside perspective greatly helped sharpen the rigour of our thinking.
+
+We are very grateful to Benjamin Stott, engineer at Quandela, for sending us first-rate scientific papers and for sharing his critical opinion on some parts of this project.
+
+We express our gratitude to Abdoulaye Sakho, PhD student at Artefact, for sharing his thesis work on the MGS-GRF algorithm. His research on improving the SMOTE method in the banking context was a valuable resource for our own preprocessing building block.
+
+Our thanks also go to the previous year's PSC group (2024-25), whose detailed sharing of experience and explanation of their achievements made it easier for us to get to grips with the subject and to continue the ``plug \& play'' approach.
+
+Finally, we would like to acknowledge the whole scientific community whose publications guided our steps and made it possible to build the theoretical foundation needed for this exploration of Quantum Machine Learning.
+
+\newpage
+\tableofcontents
+
+% ===========================================================================
+\section{Introduction}
+
+Bank fraud detection is today one of the major operational challenges for large financial institutions. The ever-growing volume of transactions, the diversification of payment channels and the constant adaptation of fraudulent behaviour make the task particularly difficult for classical approaches, which have to deal with massive, imbalanced and constantly evolving datasets. In this context, quantum computing, and more specifically \emph{Quantum Machine Learning} (QML), appears as a promising way to overcome some of the theoretical limits of classical algorithms.
+
+This final report follows on from our work carried out in collaboration with BNP Paribas as part of the PSC INF. It presents a synthesis of all our work: the algorithms we studied, the implementations we built, and how they performed on the real data provided by the bank.
+
+\subsection{General motivation}
+
+Fraud detection is at once an economic, regulatory and technical challenge for banking institutions. Every undetected fraudulent transaction results in a direct financial loss, damage to customer trust and greater exposure to compliance constraints. Conversely, too high a rate of false positives degrades the user experience and needlessly ties up the analysis teams. Classical \emph{machine learning} methods, although mature, are gradually reaching their limits in the face of the growing volume and complexity of financial data, as well as the intrinsically shifting nature of fraud.
+
+Quantum algorithms promise, at least in theory, significant gains in complexity and expressiveness compared with their classical counterparts, in particular for clustering, anomaly detection or search in high-dimensional spaces. This promise nevertheless remains largely conditional on the maturity of current hardware (noisy NISQ processors, a limited number of qubits, no operational QRAM) and on the ability to design algorithms that are genuinely suited to the constraints of the banking domain.
+
+Our goals are to explore the different quantum \emph{machine learning} methods relevant to this problem, to compare them with each other and with their classical counterparts, and to arrive at a complete fraud detection pipeline. The final aim is to provide BNP Paribas with an operational hybrid classical/quantum method for bank fraud detection.
+
+\subsection{State of the art}
+
+Fraud detection is a classical, highly imbalanced supervised classification problem, for which the classical literature is abundant (logistic regression, gradient boosting, random forests, autoencoders, deep neural networks). Our goal is not to compete head-on with these methods, but to examine to what extent quantum algorithms, or hybrid classical/quantum ones, can bring a \emph{theoretical} gain (complexity, expressiveness) or a \emph{practical} gain (detection quality) on this type of data. We distinguish three families of work that structure our state of the art: the classical reference approaches, quantum clustering, and supervised QML classifiers.
+
+\subsubsection{Classical reference approaches}
+
+The classical methods deployed in production rely essentially on supervised models trained on labelled historical data. Gradient boosting (XGBoost, LightGBM) and random forests are today the usual \emph{baselines}, because they handle heterogeneous variables well and tolerate noise well. For highly imbalanced datasets such as fraud data (where the positive class typically represents less than $0.2\%$ of transactions), the use of resampling techniques such as SMOTE \cite{chawla2002smote} and of PCA preprocessing has become standard. In parallel, unsupervised methods (Isolation Forest, Local Outlier Factor, autoencoders) are used either to make up for the lack of reliable labels, or to build anomaly scores used upstream of a supervised classifier. These approaches are the unavoidable point of comparison for any quantum algorithm claiming to improve fraud detection.
+
+\subsubsection{Quantum clustering}
+
+Quantum clustering started to be discussed a few years ago, with the popularisation of the term \emph{Quantum Machine Learning} (QML) \cite{qml_survey}. The current limits of the computers available to the general public, in terms of both size and reliability (one speaks of \emph{Noisy Intermediate-Scale Quantum} (NISQ) devices), prevent any form of fully quantum working implementation.
+
+We note that there are two papers to which we will refer for clustering with a purely quantum approach: Kerenidis et al.\ \cite{kerenidis_qmeans} for a $q$-means algorithm, and Kerenidis and Landman \cite{kerenidis_spectral} for a quantum spectral clustering algorithm. These papers, however, rely on the use of a QRAM, whose efficient physical realisation remains an open and debated problem. Many papers therefore fall back on a hybrid quantum/classical approach, using the quantum architecture for certain computations only: Poggiali et al.\ \cite{poggiali_kmeans}, for example, propose such an implementation of $k$-means, while Bermejo and Or\'us \cite{bermejo_orus} present a variational approach to quantum clustering.
+
+\subsubsection{Supervised QML classifiers}
+
+Supervised QML classifiers rely mostly on \emph{Variational Quantum Classifiers} and \emph{Quantum Neural Networks}: a \emph{feature map} encodes the data point $\vec{x}$ into a quantum state, a parametrised ansatz $U(\theta)$ is then applied, and the measurement of an observable provides a score that is optimised classically (COBYLA, SPSA, Adam). The \emph{ZZ feature map} introduced by Havl\'i\v{c}ek et al.\ \cite{havlicek2019} has become the reference framework for exploiting correlations between variables in Hilbert space. We can also mention SVM and OCSVM classifiers, at the intersection of supervised and unsupervised learning, whose quantum implementation we study in a dedicated part.
+
+\subsubsection{Cascade algorithms and Generative adversarial networks}
+
+These algorithms are already widely used in computer vision, in particular for real-time object detection. Their principle relies on successive layers that progressively focus on the relevant areas of an image in order to extract the essential information. To our knowledge, very little literature presents an equivalent applying this logic directly to the banking sector. It therefore seemed relevant to us to transpose this mechanism to continuous fraud detection: rather than running a batch analysis at the end of the day, as is traditionally done, the goal is to assess each transaction as soon as it occurs. This funnel mechanism fits our problem perfectly, since frauds are extremely rare: a first layer performs a fast, massive initial sort, efficiently isolating the few operations that require a deeper analysis.
+
+% ===========================================================================
+\section{Project overview}
+
+\subsection{General method}
+
+Our approach began with a phase of horizontal exploration: we surveyed several families of candidate algorithms, including more speculative directions such as studying transactions with the quantum Fourier transform. This direction proved inconclusive: little applicability to our data, and insufficient scientific literature on the subject as applied to fraud. We chose to set it aside and to focus our efforts on building blocks that are better understood theoretically.
+
+This exploration led us to study in depth two quantum directions identified from a literature review: variational quantum clustering (VQC) and the Quantum One-Class SVM (Q-OCSVM). To these two building blocks inherited from the QML literature, we add two contributions of our own: on the one hand, an in-depth study of preprocessing (SMOTE, Tomek Links, PCA, RFE) and of its impact on performance; on the other hand, the design of a hybrid cascade architecture (layered networks) that chains several classifiers of increasing complexity, in direct continuity with our final goal: arriving at a general fraud detection pipeline for BNP Paribas.
+
+We build on the \emph{plug \& play} approach initiated by the 2024-25 group: each building block (preprocessing, clustering, anomaly detection, classifier) is implemented as an interchangeable component that respects a common interface, which makes it possible to compose and compare fully classical, fully quantum or hybrid configurations without rewriting the overall code.
+
+\paragraph{Goals.} Our goal, in collaboration with BNP Paribas, is to explore and evaluate all conceivable hybrid or quantum methods, in order to provide concrete solutions that the fraud detection division can implement. The long-term goal is to have a complete fraud detection pipeline, with interchangeable parts, taking full advantage of the quantum processor. One of our preferred directions was to process a large amount of data very quickly, so as to be able to detect frauds in real time.
+
+\paragraph{Course of the work.} Our project was organised in three phases. The first, individual, was devoted to getting familiar with quantum computing: watching IBM's educational videos, reading Nielsen and Chuang's \emph{Quantum Computation and Quantum Information}, and searching for and summarising papers relevant to our problem. In a second phase, we split into parallel work streams, each subgroup taking charge of the theoretical study and implementation of one building block. The third phase consisted of pooling the work: fitting the building blocks together, comparative benchmarks, and evaluating the pipeline against our final goal.
+
+\paragraph{Team organisation.} The group split into parallel work streams: one student on variational quantum clustering, two on the Q-OCSVM, two on the cascade architecture and one on QGANs. Day-to-day exchanges took place via WhatsApp and Git, while meetings with our tutor Laurent Gios were held every two weeks by video conference. One direction initially explored, personalised anomaly detection per trader using an LSTM coupled with a decision tree, was abandoned along the way in order to concentrate our efforts on the most advanced contributions.
+
+\paragraph{Separate handling of the BNP data.} The data provided by BNP Paribas require substantial preprocessing: high-cardinality categorical variables, no labels, large volume. This was a full-fledged work stream in itself. We therefore handled them separately for most of the project, and validated our algorithms on alternative publicly available datasets (Kaggle, breast cancer, etc., detailed later), which offer a usable ground truth for rigorously comparing our building blocks.
+
+\paragraph{Technical environment.} All our experiments were run on a simulator: the Qiskit (\texttt{AerSimulator}) and PennyLane libraries, driven from Python. We did not use IBM hardware, which allows us larger instance sizes and \emph{shot} budgets than those available on a real processor, at the cost of having no hardware noise, a limitation we discuss in the chapter devoted to difficulties and critical assessment.
+
+\subsection{Datasets used}
+
+We worked on three complementary datasets.
+\begin{itemize}
+    \item \textbf{BNP Paribas data.} The target dataset of our study, characterised by high-cardinality categorical variables (trader identifiers, locations) that are not directly suited to geometric algorithms. We devote a dedicated section (\ref{sec:bnp}) to their preprocessing.
+    \item \textbf{\emph{Credit Card Fraud Detection}} \cite{kaggle_creditcard}. A public Kaggle dataset of 284,807 European transactions (September 2013), of which 492 are frauds (0.17\%, highly imbalanced). Features anonymised by PCA ($V_1,\dots,V_{28}$) plus \emph{Time} and \emph{Amount}, with binary labels: a clear ground truth that allows us to implement some of our algorithms.
+    \item \textbf{\emph{Breast Cancer Wisconsin}} \cite{kaggle_breastcancer}. A public Kaggle dataset of 569 tumour diagnoses (357 benign, 212 malignant) described by 30 numerical variables. Small and with relatively balanced classes, it serves as a quick benchmarking ground for comparing our classical and quantum building blocks.
+\end{itemize}
+
+\subsection{The BNP data}\label{sec:bnp}
+
+As part of our partnership with BNP Paribas, we use a transactional dataset coming from market activities. This raw dataset records a history of 500,000 financial transactions (trades) characterised by temporal, financial and structural dimensions. It was essential to preprocess the data in order to make them usable. The primary objective of preprocessing was dimensionality reduction, so that only the data strictly necessary to characterise the risk would be fed to the clustering algorithms.
+
+Indeed, before processing, we had close to 50 data fields for each trade. Our dataset was so large that clustering algorithms would have been ineffective. Since clustering algorithms compute mathematical distances, the presence of noise (useless data) dilutes the relevance of the results. Our approach therefore consisted of isolating only the behavioural attributes (amounts, delays, product type) and systematically removing administrative data and technical identifiers which, although useful for bank management, are ``pollutants'' for the statistical detection of anomalies.
+
+The preprocessing phase brought to light the complexity of the raw data:
+
+High cardinality and noise: a predominance of columns with unique identifiers (Deal ID, Trade Ref) that bring no structural information to a model.
+
+Heterogeneous formats: inconsistencies in manual entries (e.g.\ the DEAL DIRECTION column mixing ``BUY'', ``B'', ``0'', etc.) requiring normalisation. It was essential to standardise the data before using them.
+
+Scale differences: amounts in millions of euros coexisting with binary variables, which risks biasing the distance computations.
+
+To ensure the robustness of the model, a rigorous preprocessing pipeline was put in place. We carried out a selective cleaning by removing the noise variables (technical IDs) and the fields with many missing values. A Feature Engineering phase transformed the raw data into relevant risk indicators (computation of the entry delay, extraction of hours and weekdays, maturity duration). Finally, the categorical data were standardised and then encoded (One-Hot Encoding), and all numerical variables were scaled (Scaling) to ensure a balanced contribution of each factor in the formation of the clusters.
+
+% ===========================================================================
+\section{Preprocessing techniques}
+
+The aim of machine learning is to learn from our dataset. However, a key step before learning is to modify this dataset to make it more usable, more effective, and better able to reveal information. We therefore present several so-called Preprocessing methods to optimise our dataset: SMOTE, Tomek Links, PCA and RFE.
+
+\begin{description}
+    \item[SMOTE (Synthetic Minority Over-sampling TEchnique)] concerns supervised learning, that is, it requires labelled data (fraud or not). The idea is that, in a case that often arises in our labels where there are few fraudulent data points, learning is inefficient because it mostly compares non-fraudulent data points with each other. Fraud cases are rare, and therefore more informative. The aim is thus to rebalance the proportions artificially. In fraud detection, often less than 0.1\% of the data are fraudulent. The idea is rather to get closer to a 99\%/1\% or 95\%/5\% ratio. To do this, we take a pair of fraudulent data points and add to our database a fraudulent data point located at their midpoint in the plane. One can also choose a different barycentre, or pick it at random. Since our new point is close to fraudulent data points, it is very likely to be fraudulent itself.
+
+    \item[Tomek Links] also concerns supervised learning, but acts in the opposite way to SMOTE, removing some points from the plane to optimise learning. In a case like ours, where there is a sharp asymmetry between the number of fraud and non-fraud labels, we try to preserve as well as possible our most interesting data, namely those labelled as fraud. We therefore remove from the plane the non-fraud points that are too close to fraud points. A pair of points in the plane is said to form a Tomek Link if each is the nearest neighbour of the other. If a fraud/non-fraud pair forms a Tomek Link, we remove the non-fraud point. Because non-fraud points are over-represented, the loss is not significant, while the information contained in the fraud labels is protected. This procedure can then perfectly well be iterated.
+
+    \item[PCA (Principal Component Analysis)] this algorithm reduces the number of parameters, that is, the dimension of the plane, and switches to a new coordinate system to make the information in the database more accessible. The thirty or so initial parameters are superfluous. We only want to keep the elements that are most interesting for our learning, and we have a simple selection criterion. We compute the covariance matrix of our parameters. We then select the eigenspace associated with the largest eigenvalues (largest variances, hence with the least redundancy), which is immediate to do after diagonalisation. The associated eigenvectors that we take as new parameters are orthonormal, which guarantees the independence and uniqueness of the information that can be exploited from them.
+
+    \item[RFE (Recursive Feature Elimination)] like the previous one, this algorithm aims to reduce the number of parameters. We apply a machine learning algorithm to our dataset to perform the learning (for example a decision tree), then select the parameter with the lowest decision power, that is, the one that is least used when deciding the nature (fraud or not) of a new point. This parameter is then removed and the learning is restarted from scratch. The idea is to iterate this procedure to end up with a small number of parameters (around ten).
+\end{description}
+
+\noindent\textbf{Order of the preprocessing pipeline}: the order in which the algorithms are applied matters. They have been presented in the order of the pipeline, and here is why:
+
+\begin{description}
+    \item[SMOTE, then Tomek Links.] SMOTE creates synthetic data between existing points. The problem is that it often creates noisy points that encroach on the majority class. By applying Tomek Links afterwards, we remove the points of the two classes that are too close to each other. This cleans up the decision boundary that SMOTE has blurred.
+
+    \item[PCA next.] PCA seeks to maximise variance. If PCA is performed before rebalancing the classes, it will be completely biased by the majority class. By performing PCA after rebalancing and cleaning, we ensure that the principal components fairly represent the structure of both classes.
+
+    \item[RFE after PCA.] RFE is very costly because it requires training the algorithm each time. We therefore use it for fine-tuning. The only drawback of using RFE after PCA is that we lose the heuristic interpretation one can make of the importance of a parameter: the human eye can no longer read ``natural'' explanations.
+\end{description}
+
+Although the need for preprocessing no longer needs to be demonstrated, several open questions remain. Which algorithms should be put in the pipeline? Should all 4 be used, or only some of them? Then, for each algorithm kept, one must decide how strongly to apply it, by choosing parameters such as the number of fraudulent data points to add via SMOTE, for example.
+
+Finally, it is also possible to make these algorithms quantum (for example QSMOTE \cite{qsmote}), that is, acting on vectors in the state space. Either we use them to optimise our database before the quantum encoding of the vectors, or we use them after the quantum encoding, on the vectors of our FeatureMap. Post-mapping preprocessing makes it possible to operate directly on the topological structure of the Hilbert space, making it easier to extract complex quantum correlations that would remain hidden in the original Euclidean space.
+
+% ===========================================================================
+\section{Unsupervised algorithms}
+
+\subsection{Classical clustering}
+
+Before introducing the variational quantum approach, we set out the framework of classical clustering that serves as a reference throughout our experiments. We retain two algorithms: $k$-means and Isolation Forest. The first is the most widespread partitioning algorithm and is the natural point of comparison for the VQC; the second, unsupervised, is specifically designed for anomaly detection and plays a complementary role in the pipeline.
+
+\textbf{$k$-means.} The $k$-means algorithm partitions a set of $N$ points $\mathcal{X} = \{\vec{x}_1,\dots,\vec{x}_N\} \subset \mathbb{R}^d$ into $k$ clusters by minimising the total inertia:
+\[
+\mathcal{J}(\mu_1,\dots,\mu_k) = \sum_{c=1}^{k}\sum_{\vec{x}_i\in C_c} \|\vec{x}_i - \mu_c\|_2^2,
+\]
+where $\mu_c$ is the centroid of cluster $C_c$. The algorithm alternates between an allocation step (each point joins the cluster whose centroid is closest) and a centroid update step (mean of the assigned points), until convergence. For fraud detection, we use the Euclidean distance $d_i = \|\vec{x}_i - \mu_{c(i)}\|_2$ of each point to its centroid as an anomaly score: a transaction far from its centroid is considered atypical. The threshold $\tau$ is calibrated on an annotated subset to maximise the $F_1$ score.
+
+Despite its simplicity, $k$-means has several limitations in our context. On the one hand, it finds convex clusters of comparable variance, an assumption rarely satisfied by heterogeneous financial data. On the other hand, the number $k$ of clusters must be fixed a priori, with no guarantee that the resulting partition corresponds to a fraud/non-fraud distinction. Finally, $k$-means is sensitive to outliers, which can distort the centroids and degrade the quality of the clustering.
+
+\textbf{Isolation Forest.} Isolation Forest relies on a different intuition: anomalies, being rare and atypical, are easier to \emph{isolate} than normal points. The algorithm builds an ensemble of random decision trees (isolation trees) by selecting, at each node, a variable and a split threshold uniformly at random. The average depth at which a point is isolated is its anomaly score: a point isolated quickly (small depth) is considered abnormal. Formally, the anomaly score is defined by:
+\[
+s(\vec{x}, N) = 2^{-\frac{\mathbb{E}[h(\vec{x})]}{c(N)}},
+\]
+where $h(\vec{x})$ is the average path length to isolate $\vec{x}$ and $c(N) = 2H(N-1) - 2(N-1)/N$ is the expected average path length for a binary search tree with $N$ nodes ($H$ denotes the harmonic number). A score close to 1 indicates a strong anomaly; a score close to 0.5 indicates normal behaviour.
+
+Isolation Forest has the advantage of being non-parametric (no assumption on the distribution of the data) and of low complexity ($\mathcal{O}(N\log N)$ in time, $\mathcal{O}(N)$ in memory), which makes it applicable at large scale. In our pipeline, it plays the role of an unsupervised preliminary filter: transactions whose score exceeds a threshold $\tau_{\text{IF}}$ are passed on to the supervised or quantum classification building blocks for a finer analysis.
+
+\subsection{Variational quantum clustering}\label{subsec:vqc}
+
+After reviewing the main quantum clustering techniques, we retained the variational approach (Variational Quantum Clustering, VQC) because it is the most widely used today. We directly take up the formulation proposed by Bermejo and Or\'us \cite{bermejo_orus}.
+
+\subsubsection*{Encoding and reference states}
+
+We consider a set of $N$ points $\mathcal{X} = \{\vec{x}_1,\dots,\vec{x}_N\} \subset \mathbb{R}^d$ to be partitioned into $k$ clusters. With each point $\vec{x}_i$ we associate a parameter vector $\vec{\theta}_i \in [0, 2\pi)^{n}$, where $n$ is the number of qubits dedicated to the encoding. In its simplest form, the encoding consists of a sequence of rotations $R_Y(\theta_{i,j})$ applied to the $n$ qubits, initially in the state $\ket{0}^{\otimes n}$:
+\[
+\ket{\psi(\vec{\theta}_i)} \;=\; \bigotimes_{j=1}^{n} R_Y(\theta_{i,j})\ket{0}
+\;=\; \bigotimes_{j=1}^{n}\!\left(\cos\tfrac{\theta_{i,j}}{2}\ket{0} + \sin\tfrac{\theta_{i,j}}{2}\ket{1}\right).
+\]
+This \emph{angle encoding} scheme is the shallowest, and therefore the best suited to NISQ constraints \cite{abbou2025vqc}. More expressive encodings (\emph{ZZ feature map}, \emph{amplitude encoding}, or an ansatz that entangles the final state) can replace it without changing the rest of the algorithm.
+
+With each cluster $c \in \{1,\dots,k\}$ we associate a \emph{reference state} $\ket{\phi_c} \in (\mathbb{C}^2)^{\otimes n}$, drawn at random at the start of the run and \emph{frozen} throughout training. The trainable parameters are therefore only the $\{\vec{\theta}_i\}_{i=1}^N$, which encode the position of each point in Hilbert space relative to the fixed anchors $\{\ket{\phi_c}\}_{c=1}^k$. Note that the $\ket{\phi_c}$ do not necessarily form an orthonormal basis: they are drawn independently and may have non-zero overlaps with each other, which has no effect on the validity of the algorithm.
+
+\subsubsection*{Fidelity matrix and SWAP test}
+
+The core of the computation is the \emph{fidelity matrix} $\mathcal{F} \in \mathbb{R}^{N\times k}$, defined by
+\[
+\mathcal{F}_{ic} \;=\; \bigl|\!\braket{\psi(\vec{\theta}_i)\,|\,\phi_c}\!\bigr|^2.
+\]
+We interpret $\mathcal{F}_{ic}$ as a continuous score of membership of point $i$ in cluster $c$: it equals $1$ if $\ket{\psi(\vec{\theta}_i)} = \ket{\phi_c}$ (up to a global phase), and $0$ if the two states are orthogonal. Unlike classical $k$-means, which produces a hard allocation, the variational formulation here handles a membership \emph{distribution}, which is then constrained to concentrate on a single cluster through a penalty term (see below).
+
+The actual estimation of $\mathcal{F}_{ic}$ on quantum hardware relies on the \emph{SWAP test}, which extracts the fidelity between two states without requiring full tomography. We prepare an auxiliary qubit $A$ in $\ket{+} = \tfrac{1}{\sqrt{2}}(\ket{0}+\ket{1})$, apply controlled \texttt{CSWAP} gates between $A$ and each pair of corresponding qubits of $\ket{\psi(\vec{\theta}_i)}$ and $\ket{\phi_c}$, then bring $A$ back to the $Z$ basis with a second Hadamard and measure it. One then shows that the probability of observing $A = 0$ is
+\[
+\mathbb{P}(A = 0) \;=\; \tfrac{1}{2}\Bigl(1 + \bigl|\!\braket{\psi(\vec{\theta}_i)\,|\,\phi_c}\!\bigr|^2\Bigr),
+\]
+hence the unbiased estimator $\widehat{\mathcal{F}}_{ic} = 2\hat{p}_0 - 1$, where $\hat{p}_0$ is the empirical frequency observed over $P$ repetitions. The quadratic error of the estimate decreases as $\mathcal{O}(1/P)$.
+
+\begin{figure}[H]
+\centering
+\begin{quantikz}[column sep=0.6cm, row sep={0.8cm,between origins}]
+\lstick{$\ket{0}$} & \gate{H} & \ctrl{1} & \gate{H} & \meter{} \\
+\lstick{$\ket{\psi_i}$} & \qwbundle{n} & \swap{1} & & \\
+\lstick{$\ket{\phi_c}$} & \qwbundle{n} & \targX{} & &
+\end{quantikz}
+\caption{Circuit of the \emph{SWAP test} estimating the fidelity $|\!\braket{\psi_i|\phi_c}\!|^2$. The top line is the ancilla qubit; the lower lines, annotated $n$, represent the two registers of $n$ qubits carrying, respectively, the encoding of the point $\ket{\psi_i} = \ket{\psi(\vec{\theta}_i)}$ and the reference state $\ket{\phi_c}$. The \texttt{CSWAP} gate swaps these two registers qubit by qubit, conditioned on the ancilla. The final measurement of the ancilla provides an unbiased estimator of the fidelity.}
+\label{fig:swap-test}
+\end{figure}
+
+\subsubsection*{Cost function}
+
+Let $D \in \mathbb{R}^{N \times N}$ be the matrix of Euclidean distances $D_{ij} = \|\vec{x}_i - \vec{x}_j\|_2$, computed \emph{once and for all} as a classical preprocessing step. The variational cost function is written as a linear combination of two terms:
+\[
+\mathcal{C}(\vec{\theta}) \;=\; \underbrace{\sum_{c=1}^{k}\sum_{i,j=1}^{N} D_{ij}\,\mathcal{F}_{ic}\,\mathcal{F}_{jc}}_{\mathcal{C}_{\text{cluster}}(\vec{\theta})}
+\;+\;
+\lambda \underbrace{\sum_{i=1}^{N}\Bigl(\sum_{c=1}^{k} \mathcal{F}_{ic} - 1\Bigr)^{\!2}}_{\mathcal{C}_{\text{penalty}}(\vec{\theta})}.
+\]
+The first term $\mathcal{C}_{\text{cluster}}$ penalises the simultaneous membership of two \emph{geometrically distant} points in the same cluster: it is all the larger when pairs $(i,j)$ with a large $D_{ij}$ are assigned non-negligible fidelity masses $\mathcal{F}_{ic}\mathcal{F}_{jc}$ on a common cluster. Minimising it therefore encourages the geometric compactness of the groups.
+
+The second term $\mathcal{C}_{\text{penalty}}$ requires each point to have a total fidelity mass close to $1$ over the $k$ clusters, preventing the degenerate solution $\mathcal{F}_{ic} \to 0$ that would trivially cancel $\mathcal{C}_{\text{cluster}}$ without producing any clustering. In the limit $\lambda \to \infty$, it thus enforces a ``one-hot'' behaviour where each point concentrates on a single cluster.
+
+The scalar $\lambda > 0$ sets the balance between these two constraints and is the only genuinely variational hyperparameter of the model. Too small a $\lambda$ allows fuzzy allocations with no incentive to cluster sharply; too large a $\lambda$ lets the penalty dominate to the point of hiding the underlying geometry. The experiments of the previous group set $\lambda = 10$, a value we keep.
+
+\subsubsection*{Complete algorithm}
+
+The complete algorithm assembles the previous ingredients into a classical-quantum loop (Figure~\ref{fig:vqc-loop}):
+\begin{enumerate}
+    \item \textbf{Initialisation.} Normalise the data, compute the matrix $D$ once and for all, draw at random $\{\vec{\theta}_i\}_{i=1}^N \in [0,2\pi)^{n \cdot N}$ and $\{\ket{\phi_c}\}_{c=1}^k$.
+    \item \textbf{Quantum evaluation.} For each pair $(i,c)$, prepare $\ket{\psi(\vec{\theta}_i)}$ and $\ket{\phi_c}$, run a SWAP test, and assemble the matrix $\mathcal{F}(\vec{\theta})$.
+    \item \textbf{Classical computation of the cost.} Evaluate $\mathcal{C}(\vec{\theta})$ from $D$ and $\mathcal{F}$.
+    \item \textbf{Update.} Use a classical optimiser (L-BFGS-B with numerical gradients in our implementation) to update $\vec{\theta}$, then repeat steps 2 to 4 until convergence.
+    \item \textbf{Final allocation.} For each point $i$, return the cluster $c_i = \arg\max_{c}\, \mathcal{F}_{ic}$.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.9cm and 1.2cm,
+    box/.style={draw, rounded corners, align=center, minimum height=0.9cm, font=\small},
+    qbox/.style={box, fill=blue!10},
+    cbox/.style={box, fill=orange!15},
+    arr/.style={-{Latex[length=2mm]}, thick}
+]
+\node[cbox] (data) {Data $\mathcal{X}$,\\matrix $D$};
+\node[cbox, right=of data] (init) {Parameters\\$\vec{\theta}$};
+\node[qbox, right=of init] (circ) {Circuit\\$\ket{\psi(\vec{\theta}_i)}$};
+\node[qbox, right=of circ] (swap) {SWAP\\test};
+\node[cbox, below=of swap] (fid) {Matrix $\mathcal{F}$};
+\node[cbox] (cost) at (circ |- fid) {Cost\\$\mathcal{C}(\vec{\theta})$};
+\node[cbox] (opt) at (init |- fid) {Optimiser\\L-BFGS-B};
+
+\draw[arr] (data) to (init);
+\draw[arr] (init) to (circ);
+\draw[arr] (circ) to (swap);
+\draw[arr] (swap) to (fid);
+\draw[arr] (fid) to (cost);
+\draw[arr] (cost) to (opt);
+\draw[arr] (opt) to node[midway, left, font=\scriptsize] {$\vec{\theta} \leftarrow \vec{\theta} + \Delta\vec{\theta}$} (init);
+
+\node[draw, dashed, fit=(circ)(swap), inner sep=4pt, label=above:{\footnotesize \emph{Quantum world}}] {};
+\end{tikzpicture}
+\caption{Hybrid training loop of variational quantum clustering. The bluish blocks correspond to the steps executed on a quantum simulator/processor; the orange blocks are carried out classically.}
+\label{fig:vqc-loop}
+\end{figure}
+
+\subsubsection*{Choice of the number of qubits and complexity}
+
+The number $n$ of qubits dedicated to the encoding plays a crucial role, which was highlighted empirically in the 2024-2025 report. Two regimes should be avoided. In the \emph{under-parametrised} regime ($2^n < d$), the dimension of the Hilbert space is too small to distinguish the clusters, and the encoding maps distinct points onto nearly identical states, causing spurious merges. In the \emph{over-parametrised} regime ($2^n \gg d$), many useless computations are performed and the optimisation becomes less efficient. In practice, choosing $n \approx \lceil\log_2 d\rceil$ offers the best trade-off.
+
+The complexity per optimiser iteration breaks down into two contributions. On the quantum side, $\mathcal{O}(N k \cdot P)$ elementary runs of the SWAP test circuit are needed to fill the fidelity matrix $\mathcal{F}$, where $N$ is the number of points, $k$ the number of clusters, and $P$ the number of repetitions used to estimate each fidelity. On the classical side, evaluating the cost function $\mathcal{C}(\vec{\theta})$ from $\mathcal{F}$ and $D$ costs $\mathcal{O}(N^2k)$ operations, because of the double sum over pairs $(i,j)$ in the term $\mathcal{C}_{\text{cluster}}$.
+
+\subsection{Implementation}
+
+\subsubsection*{Evaluation metric: the adjusted Rand index (ARI)}
+
+To evaluate the quality of the clustering, we use the \emph{adjusted Rand index} (ARI), which measures the similarity between the predicted partition $\hat{\mathcal{P}} = \{\hat{C}_1,\dots,\hat{C}_k\}$ and the reference partition $\mathcal{P}^\star = \{C_1^\star,\dots,C_{k'}^\star\}$. Writing $n_{ij} = |\hat{C}_i \cap C_j^\star|$, $a_i = \sum_j n_{ij}$ and $b_j = \sum_i n_{ij}$,
+\[
+\mathrm{ARI} \;=\; \frac{\displaystyle\sum_{i,j}\binom{n_{ij}}{2} \;-\; \tfrac{1}{\binom{N}{2}}\sum_i\binom{a_i}{2}\sum_j\binom{b_j}{2}}
+{\tfrac{1}{2}\Bigl(\sum_i\binom{a_i}{2} + \sum_j\binom{b_j}{2}\Bigr) \;-\; \tfrac{1}{\binom{N}{2}}\sum_i\binom{a_i}{2}\sum_j\binom{b_j}{2}}.
+\]
+The numerator counts the pairs of points grouped identically in both partitions (the term $\sum_{i,j}\binom{n_{ij}}{2}$), from which the expected number of such pairs under random allocation is subtracted. Thus $\mathrm{ARI} = 1$ when the two partitions coincide perfectly and $\mathrm{ARI} = 0$ when the predicted partition is no better than a random draw.
+
+\subsubsection*{First experiment}
+
+We implemented the VQC algorithm described above with \emph{Qiskit}. The synthetic dataset consists of three Gaussian \emph{blobs} in $\mathbb{R}^3$, each of cardinality 20 (i.e.\ $N = 60$ points to partition into $k = 3$ clusters). We then ran the hybrid loop described above for 30 optimiser iterations, with the hyperparameter $\lambda = 10$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{fig03_vqc_blobs}
+\caption{Results of the first run of variational quantum clustering on three \emph{Gaussian blobs} in $\mathbb{R}^3$ ($N = 60$, $k = 3$, $\lambda = 10$, 30 iterations).}
+\label{fig:vqc-blobs}
+\end{figure}
+
+The ARI obtained on this run is 0.950, which means that the VQC correctly captured the cluster structure. This result confirms that the variational loop manages to exploit the geometry of the blobs despite the small number of iterations, and validates our implementation.
+
+\subsubsection*{Application to the credit card transaction dataset}
+
+After validating the implementation on synthetic data, we applied variational quantum clustering to the Kaggle credit card dataset. We draw from it a subset of $N = 200$ transactions, including 10 confirmed frauds. The algorithm is run with $n = 6$ qubits and the hyperparameter $\lambda = 10$. To visualise the resulting partition in a space of reasonable dimension, we project the data onto the first three principal components from a PCA, then display the allocation of the points to the clusters (Figure~\ref{fig:vqc-cc}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{fig04_vqc_creditcard}
+\caption{Variational quantum clustering on 200 transactions (10 frauds, $n = 6$ qubits, $\lambda = 10$), visualised in the space of the first three principal components.}
+\label{fig:vqc-cc}
+\end{figure}
+
+To detect frauds from this partition, we exploit the allocation uncertainty of the VQC. For each transaction $i$, we have the membership probabilities $F_{ic}$ for each cluster $c$, and we define the confidence score $s_i = \max_c F_{ic}$. We then set a threshold $\tau$ such that a transaction satisfying $s_i < \tau$ is considered poorly assigned and labelled as fraud. The optimal threshold $\tau^\star$ is obtained by iterating over all admissible values and keeping the one that maximises the $F_1$ score on the 10 known frauds. The curve of $F_1$ as a function of the threshold is shown in Figure~\ref{fig:vqc-f1} and the optimal results are gathered in Table~\ref{tab:vqc}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.54\textwidth]{fig05_vqc_f1_threshold}
+\caption{$F_1$ score of the VQC as a function of the confidence threshold $\tau$.}
+\label{fig:vqc-f1}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Metric & Value \\
+\midrule
+Optimal threshold $\tau^\star$ & 0.0009 \\
+$F_1$ & 0.5833 \\
+Precision & 0.5000 (7 true positives / 14 flagged) \\
+Recall & 0.7000 (7 true positives / 10 frauds) \\
+Flagged transactions & 14/200 \\
+\bottomrule
+\end{tabular}
+\caption{Optimal results of variational quantum clustering on the subset of 200 transactions.}
+\label{tab:vqc}
+\end{table}
+
+\subsubsection*{Benchmark against the $k$-means algorithm}
+
+We then applied the same procedure to classical $k$-means clustering on the same subset, in order to have a point of comparison. The detection strategy differs slightly: rather than using an allocation probability, we use the Euclidean distance $d_i$ of each transaction to the centroid of its assigned cluster. A transaction is flagged as fraud if $d_i > \tau$, and the threshold $\tau$ is again chosen to maximise $F_1$. The clusters obtained on the first three principal components are shown in Figure~\ref{fig:km-cc}, the $F_1$ curve in Figure~\ref{fig:km-f1} and the optimal results in Table~\ref{tab:km}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{fig06_kmeans_creditcard}
+\caption{$k$-means clustering on the same 200 transactions, visualised in the space of the first three principal components.}
+\label{fig:km-cc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.54\textwidth]{fig07_kmeans_f1_threshold}
+\caption{$F_1$ score of $k$-means as a function of the threshold on the distance to the centroid.}
+\label{fig:km-f1}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Metric & Value \\
+\midrule
+Optimal threshold $\tau^\star$ & 6.4702 \\
+$F_1$ & 0.7200 \\
+Precision & 0.6000 (9 true positives / 15 flagged) \\
+Recall & 0.9000 (9 true positives / 10 frauds) \\
+Flagged transactions & 15/200 \\
+\bottomrule
+\end{tabular}
+\caption{Optimal results of $k$-means on the same subset of 200 transactions.}
+\label{tab:km}
+\end{table}
+
+\paragraph{Interpretation.} At first sight, $k$-means remains more effective than variational quantum clustering, with a higher $F_1$ (0.72 versus 0.58) and visually sharper clusters. The gap is particularly wide on \emph{recall} (0.90 versus 0.70), which is all the more significant since this metric is the most critical in fraud detection: missing a fraudulent transaction (false negative) costs the bank far more than an unjustified alert. A plausible explanation for this shortfall lies in the simplicity of the transformations used in our encoding circuit: the \emph{feature map} used does not produce an embedding rich enough for frauds to stand out clearly from legitimate transactions through the probabilities $F_{ic}$. It therefore appears necessary to improve this approach, for example by enriching the \emph{feature map} or by rethinking the detection criterion, which we explore in the next paragraph. In the following section, we turn to a quantum algorithm more specifically designed for anomaly detection, the Q-OCSVM.
+
+\subsubsection*{Improved variational quantum clustering}
+
+A critical examination of the baseline implementation reveals three structural limitations that bound what the model can actually learn.
+
+\begin{enumerate}
+    \item \textbf{No entanglement.} The encoding circuit reduces to a tensor product of blocks $[\cos(\theta/2), \sin(\theta/2)]$ qubit by qubit (only $R_Y$ gates, no CNOT or CZ). The set of reachable states is therefore a torus of dimension $n_{\text{qubits}}$ embedded in the Hilbert space of dimension $2^{n_{\text{qubits}}}$: we remain confined to classical product states and exploit no quantum correlation.
+    \item \textbf{Purely real amplitudes.} The gates used only generate real amplitudes ($\cos$ and $\sin$ of real angles), whereas the target references drawn uniformly in $\mathbb{C}^{2^n}$ have an imaginary part. The fidelities $|\braket{\phi|\psi}|^2$ only retain the real component, and many distinct references become indistinguishable on this manifold.
+    \item \textbf{Ill-posed normalisation penalty.} The constraint $\sum_c \mathcal{F}_{ic} \to 1$ is only valid if the $\{\ket{\phi_c}\}$ form a complete orthonormal basis ($k = d$). Yet, with $k = 3$ vectors drawn in $d = 2^5 = 32$ dimensions, the expectation of this sum is $k/d$, not 1; the penalty pushes the optimiser towards an unreachable target.
+\end{enumerate}
+
+We rebuild the model so as to remove these three obstacles simultaneously, while keeping the threshold-sweep detection method on $s_i = \max_c \mathcal{F}_{ic}$ from the previous section.
+
+\paragraph{Single-qubit rotations.} The gates $R_X(\theta)$, $R_Y(\theta)$ and $R_Z(\theta)$ denote the rotations of a qubit by an angle $\theta$ about the $x$, $y$ and $z$ axes of the Bloch sphere, defined by $R_\sigma(\theta) = \exp(-i\,\theta\,\sigma/2)$ where $\sigma \in \{X, Y, Z\}$ is the corresponding Pauli matrix. In matrix form,
+\[
+R_Y(\theta) = \begin{pmatrix} \cos\frac{\theta}{2} & -\sin\frac{\theta}{2} \\ \sin\frac{\theta}{2} & \cos\frac{\theta}{2} \end{pmatrix}, \quad
+R_Z(\theta) = \begin{pmatrix} e^{-i\theta/2} & 0 \\ 0 & e^{i\theta/2} \end{pmatrix}, \quad
+R_X(\theta) = \begin{pmatrix} \cos\frac{\theta}{2} & -i\sin\frac{\theta}{2} \\ -i\sin\frac{\theta}{2} & \cos\frac{\theta}{2} \end{pmatrix}.
+\]
+In particular, $R_Y$ applied to $\ket{0}$ only generates real amplitudes, which corresponds to limitation (2) identified above and justifies the introduction of $R_Z$ (which adds complex phases) in the variational block.
+
+\paragraph{Changes made.}
+\begin{itemize}
+    \item \emph{Feature map with entanglement.} We apply $R_Y(x)$ on each qubit, then a ring of CZ gates, then $R_Y(2x)$ on each qubit. Starting from $\ket{0}^{\otimes n}$, the features (PCA coordinates of the transactions) now produce a genuinely entangled state, whose amplitudes depend non-linearly on the inputs.
+    \item \emph{Shared variational block.} We add $n_{\text{layers}}$ layers composed, for each qubit, of an $R_Y$, $R_Z$, $R_Y$ sequence followed by a CZ ring. The trainable angles $\theta$, of shape $(n_{\text{layers}}, n_{\text{qubits}}, 3)$, are shared across all samples, which brings the number of parameters down to a few dozen (instead of $N \cdot n$) and makes the finite-difference \emph{L-BFGS-B} descent cheap.
+    \item \emph{Free cluster states.} Each $\ket{\phi_c}$ is a full complex vector of $\mathbb{C}^{2^{n_{\text{qubits}}}}$, renormalised when used. The references are no longer constrained to the submanifold of product states.
+    \item \emph{Corrected cost function.}
+    \[
+    \mathcal{C}(\theta, \Phi) \;=\; \underbrace{\frac{1}{N}\sum_{i=1}^{N}\bigl(1 - \mathrm{smax}_\tau(\mathcal{F}_{i\cdot})\bigr)^2}_{\text{coverage}} \;+\; \frac{1}{2}\,\underbrace{\frac{1}{k^2}\bigl\|\Phi\Phi^\dagger - I_k\bigr\|_F^2}_{\text{separation}}
+    \]
+    where $\mathrm{smax}_\tau$ is a smooth surrogate for $\max_c \mathcal{F}_{ic}$. The \emph{coverage} term pushes each sample to commit clearly to one cluster; the \emph{separation} term replaces the ill-posed penalty $\sum_c \mathcal{F}_{ic} = 1$ with the constraint that the cluster states be pairwise orthonormal ($\Phi\Phi^\dagger \approx I_k$), a condition under which the fidelities do indeed sum to 1.
+    \item \emph{Unchanged detection head.} Each point receives the score $1 - \max_c \mathcal{F}_{ic}$; we then sweep the cut-off threshold and keep the one that maximises $F_1$, exactly as for the baseline VQC and $k$-means.
+\end{itemize}
+
+We apply this improved model to the same subset of 200 transactions (including 10 frauds), with the same hyperparameters ($n = 6$ qubits, identical PCA projection). Figure~\ref{fig:vqc2-cc} shows the allocation of the points to the clusters on the first three principal components, Figure~\ref{fig:vqc2-f1} the curve of $F_1$ as a function of the threshold, and Table~\ref{tab:vqc2} summarises the scores at the optimal threshold.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{fig08_vqc2_creditcard}
+\caption{\emph{Improved} variational quantum clustering on the same 200 transactions, visualised in the space of the first three principal components.}
+\label{fig:vqc2-cc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.54\textwidth]{fig09_vqc2_f1_threshold}
+\caption{$F_1$ score of the improved VQC as a function of the confidence threshold $\tau$.}
+\label{fig:vqc2-f1}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Metric & Value \\
+\midrule
+Optimal threshold $\tau^\star$ & 0.9853 \\
+$F_1$ & 0.6087 \\
+Precision & 0.5385 (7 true positives / 13 flagged) \\
+Recall & 0.7000 (7 true positives / 10 frauds) \\
+Flagged transactions & 13/200 \\
+\bottomrule
+\end{tabular}
+\caption{Optimal results of the \emph{improved} variational quantum clustering on the subset of 200 transactions.}
+\label{tab:vqc2}
+\end{table}
+
+\paragraph{Assessment.} This corrected version reaches $F_1 = 0.61$ (versus 0.58 for the baseline VQC), with identical recall (0.70) but slightly improved precision (0.538 versus 0.500). The gain, real but modest, confirms that entanglement, complex amplitudes and the orthonormality constraint bring additional expressiveness; it nevertheless remains insufficient to close the gap with $k$-means on this dataset, which led us to push the approach even further in a final version described below. Note that the optimal threshold is 0.9853, versus 0.0009 in our first version. This is due to the new coverage condition on the fidelities.
+
+\subsubsection*{Variational quantum clustering v3}
+
+Finally, we present a last improvement of quantum clustering, which builds on the previous version by adding two ingredients: a cost term that preserves the local structure of the data, and a pruned training procedure that prevents frauds from contaminating the learning signal.
+
+\paragraph{Changes with respect to the improved version.}
+\begin{itemize}
+    \item \emph{Similarity preservation.} We add to the cost a term $\mathcal{C}_{\text{sim}} = \frac{1}{|E|}\sum_{(i,j)\in E}\bigl(1 - |\braket{\psi_i|\psi_j}|^2\bigr)^2$, summed over the edges $E$ of a graph of the $k_{\text{NN}} = 5$ nearest neighbours computed on the pre-encoded data. This term forces points that are close in the initial space to remain close in Hilbert space, which explicitly injects the distance information that until now entered only implicitly, through the continuity of the embedding.
+    \item \emph{Training with pruning.} Before the optimisation, we apply classical $k$-means to the pre-encoded data and discard the 5\% of points furthest from their centroid. These points, assumed to be potential frauds, are excluded from both the coverage term and the similarity term $\mathcal{C}_{\text{sim}}$. Without this pruning, the coverage term would push the optimiser to pull the frauds into the clusters and would make the detection capability collapse; with it, the anchors settle on the healthy mass. The discarded points are, however, still scored at inference time.
+    \item \emph{Unchanged detection head.} We keep $s_i = 1 - \max_c \mathcal{F}_{ic}$ and the threshold sweep maximising $F_1$.
+\end{itemize}
+We apply this model to the same subset of 200 transactions. The results are gathered in Figure~\ref{fig:vqc3} (allocations, true labels and $F_1$ versus threshold curve) and in Table~\ref{tab:vqc3}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig10_vqc3}
+\caption{VQC v3: allocation to the $k = 3$ clusters (left), true labels (centre), and $F_1$ as a function of the detection threshold $\tau$ (right). The points are projected onto the first three PCA components.}
+\label{fig:vqc3}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lc}
+\toprule
+Metric & Value \\
+\midrule
+Optimal threshold $\tau^\star$ & 0.9275 \\
+$F_1$ & 0.8000 \\
+Precision & 0.6667 (10 true positives / 15 flagged) \\
+Recall & 1.0000 (10 true positives / 10 frauds) \\
+Flagged transactions & 15/200 \\
+\bottomrule
+\end{tabular}
+\caption{Optimal results of variational quantum clustering \emph{v3} on the subset of 200 transactions.}
+\label{tab:vqc3}
+\end{table}
+
+\paragraph{Assessment.} This version reaches $F_1 = 0.80$, with perfect recall (1.00, i.e.\ 10/10 frauds detected) for 15 transactions flagged out of 200, and thus outperforms $k$-means ($F_1 = 0.72$, recall 0.90). This gain is largely due to the pruning, which prevents frauds from contaminating the training, and to the similarity preservation, which gives the embedding a more coherent geometry. However, we note that the $N^2$ cost of quantum clustering severely limits the amount of data we can process. This is why we now move on to the study of the Q-OCSVM.
+
+\subsection{Theoretical background: classical SVM and the kernel trick}\label{sec:svm}
+
+Before turning to its quantum variant, it is essential to set out the mathematical framework of the classical Support Vector Machine (SVM), since the quantum approach plugs directly into it without altering its optimisation logic.
+
+Originally, the SVM is a binary classification model that seeks to linearly separate data split into two classes \cite{cortes1995}. The guiding idea is not only to find a separating hyperplane with equation $\vec{w}\cdot\vec{x} + b = 0$, but to find the one that maximises the margin, that is, the distance between the hyperplane and the closest points of each class.
+
+\subsubsection*{The primal problem and the soft margin}
+
+Mathematically, maximising this margin amounts to minimising the norm of the normal vector to the hyperplane, $\|\vec{w}\|$. However, with real data (and a fortiori in fraud detection), the classes often overlap because of noise. It is therefore impossible to draw a perfect boundary. To remedy this, we introduce real variables $\xi_i \geq 0$ that allow some classification errors at the cost of a penalty.
+
+The optimisation problem, called the ``primal'' problem, then reads:
+\[
+\min_{\vec{w}, b, \vec{\xi}} \; \frac{1}{2}\|\vec{w}\|^2 + C\sum_{i=1}^{N}\xi_i
+\]
+subject to the constraints $y_i(\vec{w}\cdot\vec{x}_i + b) \geq 1 - \xi_i$. The regularisation parameter $C$ controls the trade-off between the width of the margin (generalisation) and the penalisation of errors on the training set. $y_i \in \{-1, 1\}$ is the label of the point $x_i$. $y_i(\vec{w}\cdot\vec{x}_i + b)$ is supposed to be greater than or equal to 1, so $\xi_i$ is the penalisation variable of this constraint, which we allow ourselves to relax.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.42\textwidth]{fig11_svm_margin}
+\caption{Illustration of the margin of a soft-margin SVM: the separating hyperplane maximises the distance to the support vectors, the variables $\xi_i$ allowing a few points to lie on the wrong side of the margin.}
+\label{fig:svm}
+\end{figure}
+
+\subsubsection*{Moving to the dual problem}
+
+The primal formulation depends directly on the dimensionality of the data. If we want to project our data into a very complex space to capture non-linear behaviour, the size of $\vec{w}$ will explode, making the computation intractable.
+
+The canonical solution is to move to the dual formulation of this optimisation problem by introducing the Lagrange multipliers $\alpha_i$. After differentiating and setting the gradient with respect to $\vec{w}$ and $b$ to zero, the problem becomes the maximisation of a quadratic function:
+\[
+\max_{\vec{\alpha}} \; \sum_{i=1}^{N}\alpha_i - \frac{1}{2}\sum_{i=1}^{N}\sum_{j=1}^{N}\alpha_i\alpha_j y_i y_j (\vec{x}_i\cdot\vec{x}_j)
+\]
+subject to the constraints $0 \leq \alpha_i \leq C$ and $\sum_i \alpha_i y_i = 0$.
+
+This problem has two fundamental properties for the rest of our architecture:
+\begin{enumerate}
+    \item \textbf{Sparsity of the solutions:} most of the multipliers $\alpha_i$ vanish. Only the training points located on the edge of the margin or on the wrong side will have $\alpha_i > 0$. These critical points are called the \emph{support vectors}. The final decision boundary depends only on them.
+    \item \textbf{Exclusive dependence on the dot product:} the data vectors $\vec{x}$ appear in the function to be optimised only in the form of dot products $(\vec{x}_i\cdot\vec{x}_j)$, which allows us to use the \emph{kernel trick}.
+\end{enumerate}
+
+\subsubsection*{The \emph{kernel trick}}
+
+While it is too optimistic to hope to draw a relevant straight boundary in the low-dimensional starting space, we can transform our data via a non-linear function $\phi : \mathbb{R}^d \to \mathcal{F}$, where $\mathcal{F}$ is a space of much higher dimension.
+
+Rather than explicitly computing the heavy coordinates of $\phi(\vec{x}_i)$ (which would be costly, or even impossible if $\mathcal{F}$ is infinite-dimensional), the classical literature \cite{boser1992} points out that the dual algorithm only needs the dot product in this new space. It is then enough to define a kernel function $K$ such that:
+\[
+K(\vec{x}_i, \vec{x}_j) \;=\; \phi(\vec{x}_i)\cdot\phi(\vec{x}_j)
+\]
+We simply replace the term $(\vec{x}_i\cdot\vec{x}_j)$ by $K(\vec{x}_i, \vec{x}_j)$ in the dual problem. The algorithm then behaves as if we had optimised a hyperplane in a very complex space, the one where the points $\phi(\vec{x}_i)$ live, while keeping a perfectly controlled computational complexity. It is precisely this similarity matrix $K$ (the Gram matrix) that the quantum computer will compute for us in the hybrid approach.
+
+\subsection{Quantum One-Class Support Vector Machine (Q-OCSVM)}\label{sec:qocsvm}
+
+While variational clustering aims to group the data into several categories, in the context of bank fraud it is often more natural to seek only to model what is ``normal''. Since fraud is by nature rare and multiform, it is hard to make it a cluster in its own right. The \emph{Quantum One-Class SVM} (Q-OCSVM) answers exactly this logic, by adapting the concept of support estimation \cite{scholkopf2001} to the quantum world: instead of partitioning the space, we seek to draw the tightest possible boundary around legitimate transactions. The primal optimisation problem then reads:
+\begin{equation}
+\begin{array}{lll}
+\displaystyle\min_{\vec{w}, \rho, \vec{\xi}} & \displaystyle\frac{1}{2}\|\vec{w}\|^2 - \rho + \frac{1}{\nu N}\sum_{i=1}^{N}\xi_i & \\[3ex]
+\text{subject to} & \vec{w}\cdot\phi(\vec{x}_i) \geq \rho - \xi_i, & \forall i \in \{1,\dots,N\} \\[1ex]
+& \xi_i \geq 0, & \forall i \in \{1,\dots,N\}
+\end{array}
+\label{eq:ocsvm-primal}
+\end{equation}
+
+By introducing the Lagrange multipliers $\alpha_i$ associated with the margin constraints, moving to the dual (see Section~\ref{sec:svm}) eliminates $\vec{w}$, $\rho$ and $\vec{\xi}$, and the data only appear through the kernel $K(\vec{x}_i, \vec{x}_j) = \braket{\phi(\vec{x}_i)\,|\,\phi(\vec{x}_j)}$. The dual problem reads:
+\begin{equation}
+\begin{array}{lll}
+\displaystyle\min_{\vec{\alpha}} & \displaystyle\frac{1}{2}\sum_{i,j=1}^{N}\alpha_i\alpha_j\,K(\vec{x}_i, \vec{x}_j) & \\[3ex]
+\text{subject to} & 0 \leq \alpha_i \leq \dfrac{1}{\nu N}, & \forall i \in \{1,\dots,N\} \\[2ex]
+& \displaystyle\sum_{i=1}^{N}\alpha_i = 1 &
+\end{array}
+\label{eq:ocsvm-dual}
+\end{equation}
+It is this dual formulation, whose complexity depends only on $N$ and which interacts with the data only through the Gram matrix $K$, that makes it possible to plug in a quantum kernel computation in place of the classical kernel, without changing anything in the optimisation step.
+
+Thus, although the classical SVM is fundamentally a supervised learning algorithm (requiring labels to separate two distinct classes), the OCSVM belongs to a strictly unsupervised framework. The geometric trick is to provide only normal data to the algorithm (or, failing that, past data) and to constrain the optimisation so that all these points are confined to the same side of a hyperplane, while the origin of the feature space is artificially pushed to the other side, playing the role of the opposing class.
+
+The main advantage of this method for our hybrid pipeline lies in the very clear separation of tasks. We use the quantum processor for one thing only: evaluating how similar two transactions are. The whole optimisation part (drawing the boundary) is left to a classical algorithm.
+
+\subsubsection*{Quantum embedding and Gram matrix}
+
+Classically, algorithms such as the SVM use the kernel trick to project the data into a higher-dimensional space (via a Gaussian RBF kernel, for example) in order to make the points easier to separate. In our quantum approach, the circuit itself serves as the projection function.
+
+Concretely, each transaction $\vec{x}_i \in \mathbb{R}^d$ is encoded as a quantum state using a parametrised circuit $U(\vec{x}_i)$. The resulting state is:
+\[
+\ket{\psi(\vec{x}_i)} \;=\; U(\vec{x}_i)\ket{0}^{\otimes n}
+\]
+The space we work in is no longer a standard Euclidean space, but the Hilbert space of our $n$ qubits, whose dimension grows exponentially as $2^n$. By using encoding circuits that entangle the qubits (such as feature maps based on Pauli gates \cite{havlicek2019}), we exploit very complex correlations between the different features (amount, time, location) of the transaction. The similarity between two transactions $\vec{x}_i$ and $\vec{x}_j$ is then written as the inner product of their two quantum states:
+\[
+K_Q(\vec{x}_i, \vec{x}_j) \;=\; \braket{\psi(\vec{x}_i)\,|\,\psi(\vec{x}_j)}
+\]
+(with circuits with real amplitudes, which is our case, $K_Q$ is real and positive).
+
+\subsubsection*{The computation circuit (compute-uncompute)}
+
+To estimate the similarity between two states on a machine, we could use the \emph{SWAP test} presented in the previous section. However, the SWAP test requires doubling the number of qubits to store both states simultaneously, plus an ancilla qubit. On current processors, every additional qubit brings noise.
+
+According to the literature on kernel-based quantum learning \cite{schuld2019}, it is preferable to use a technique called \emph{inversion} or \emph{compute-uncompute}. The idea is to use only one register of $n$ qubits. We first apply the encoding circuit for the first transaction, then apply the inverse of the parametrised circuit with the second transaction. The final state of the register is:
+\[
+\ket{\psi_{i,j}} \;=\; U^\dagger(\vec{x}_j)\,U(\vec{x}_i)\ket{0}^{\otimes n}.
+\]
+The probability of measuring the string $\ket{0}^{\otimes n}$ in the computational basis is then, by definition:
+\[
+P\bigl(0^{\otimes n}\bigr) \;=\; \bigl|\bra{0}^{\otimes n}U^\dagger(\vec{x}_j)\,U(\vec{x}_i)\ket{0}^{\otimes n}\bigr|^2 \;=\; \bigl|\braket{\psi(\vec{x}_j)\,|\,\psi(\vec{x}_i)}\bigr|^2 \;=\; \bigl|K_Q(\vec{x}_i, \vec{x}_j)\bigr|^2.
+\]
+
+\paragraph{Estimation protocol for $K_Q(\vec{x}_i, \vec{x}_j)$.}
+\begin{enumerate}
+    \item Prepare the register in the state $\ket{0}^{\otimes n}$.
+    \item Apply the encoding circuit $U(\vec{x}_i)$ (\emph{compute}).
+    \item Apply its inverse $U^\dagger(\vec{x}_j)$, parametrised by the second point (\emph{uncompute}).
+    \item Measure all qubits in the computational basis.
+    \item Repeat $P$ times and estimate $\widehat{|K_Q|^2} = n_0/P$, where $n_0$ is the number of shots that produced the string $00\dots0$, then set $\widehat{K}_Q(\vec{x}_i, \vec{x}_j) = \sqrt{\widehat{|K_Q|^2}}$.
+\end{enumerate}
+The estimator of the squared modulus converges to $|K_Q|^2$ with a variance in $\mathcal{O}(1/P)$; the number of shots therefore sets the precision of the kernel passed to the classical solver.
+
+\begin{figure}[H]
+\centering
+\begin{quantikz}
+\lstick{$\ket{0}^{\otimes n}$} & \gate{U(\vec{x}_i)} & \gate{U^\dagger(\vec{x}_j)} & \meter{}
+\end{quantikz}
+\caption{Evaluation of the similarity between two transactions by the inversion method. The register is prepared according to the features of the point $\vec{x}_i$, then undergoes the inverse transformation parametrised by $\vec{x}_j$. The frequency of measuring the ground state $\ket{0\dots0}$ gives us the squared modulus of the kernel $|K_Q(\vec{x}_i, \vec{x}_j)|^2$.}
+\label{fig:compute-uncompute}
+\end{figure}
+
+\subsubsection*{Training and scalability limits}
+
+Once the quantum circuit has computed the similarities for all pairs of transactions in our training set, we obtain a dense matrix, the Gram matrix. It is passed to a classical optimiser that will seek to isolate the data by adjusting a parameter $\nu$, which is inversely proportional to the penalty parameter $C$ appearing in the SVM optimisation problem in the previous section (and which concretely represents the proportion of false positives that the bank is willing to tolerate).
+
+The main bottleneck of this method, which we had to face during the tests on the BNP data, is its quadratic complexity. For $N$ training transactions, $N(N-1)/2$ quantum circuits must be run, each for several thousand batches in order to obtain a reliable statistical estimate. On a massive banking dataset, computing the full matrix quickly becomes infeasible in a reasonable time. This is why we had to accept keeping only a subsample when implementing our algorithms on the dataset provided by BNP Paribas.
+
+\subsubsection*{Complete algorithm}
+
+The implementation of our Q-OCSVM building block follows the classical-quantum sequence below:
+\begin{enumerate}
+    \item \textbf{Classical preparation:} from the training set made of transactions assumed to be normal, $\mathcal{X}_{\text{norm}} \subset \mathbb{R}^d$, we select (by subsampling) a manageable subset of $N$ transactions.
+    \item \textbf{Quantum evaluation (building the Gram matrix):}
+    \begin{itemize}
+        \item Initialise a matrix $\mathcal{K}$ of size $N \times N$.
+        \item For each pair of points $(\vec{x}_i, \vec{x}_j)$ with $i \leq j$:
+        \begin{itemize}
+            \item Run the inversion circuit $U^\dagger(\vec{x}_j)U(\vec{x}_i)\ket{0}^{\otimes n}$ on the simulator.
+            \item Estimate the squared modulus $|K_Q(\vec{x}_i, \vec{x}_j)|^2$ via the measurement frequency of the state $\ket{0}^{\otimes n}$ over $P$ repetitions, then take its square root to obtain $K_Q(\vec{x}_i, \vec{x}_j)$ (circuit with positive real amplitudes).
+            \item Fill the matrix: $\mathcal{K}_{ij} = \mathcal{K}_{ji} = K_Q(\vec{x}_i, \vec{x}_j)$.
+        \end{itemize}
+    \end{itemize}
+    \item \textbf{Classical optimisation:} provide the Gram matrix $\mathcal{K}$ and the parameter $\nu$ to a classical SVM solver (for example via \texttt{scikit-learn}) to determine the support vectors $\vec{\alpha}$ and the bias $\rho$.
+    \item \textbf{Inference (new transaction):} to evaluate a new transaction $\vec{z}$:
+    \begin{itemize}
+        \item Use the quantum circuit to compute the kernels $K_Q(\vec{x}_{\text{sv}}, \vec{z})$ only with the transactions $\vec{x}_{\text{sv}}$ identified as support vectors during training.
+        \item Classically compute the decision score $f(\vec{z}) = \sum_{\text{sv}}\alpha_{\text{sv}}K_Q(\vec{x}_{\text{sv}}, \vec{z}) - \rho$.
+        \item Classify $\vec{z}$ as fraud if $f(\vec{z}) < 0$.
+    \end{itemize}
+\end{enumerate}
+
+\paragraph{Intuition behind the decision score.} The stationarity condition of the dual gives
+\[
+\vec{w} = \sum_i \alpha_i\,\phi(\vec{x}_i).
+\]
+$\vec{w}$ is the normal vector of our separating hyperplane, and $\rho$ is its decision threshold. To classify a new transaction $\vec{z}$, it is then enough to see on which side of the hyperplane it falls: we project $\phi(\vec{z})$ onto the direction $\vec{w}$ and compare with the threshold, which amounts to computing
+\[
+f(\vec{z}) \;=\; \vec{w}\cdot\phi(\vec{z}) - \rho \;=\; \sum_{\text{sv}}\alpha_{\text{sv}}\,K_Q(\vec{x}_{\text{sv}}, \vec{z}) - \rho.
+\]
+If $f(\vec{z}) \geq 0$, the transaction is on the ``normal'' side of the hyperplane (sufficient resemblance to the legitimate support vectors); if $f(\vec{z}) < 0$, it is rejected as fraud.
+
+% ===========================================================================
+\section{Generative adversarial networks}
+
+Neural networks are a special case of layered networks in which a layer typically performs an affine transformation followed by a non-linearity:
+\[
+\mathcal{L}(\mathbf{x}) = \phi(W\mathbf{x} + \mathbf{b}),
+\]
+where $W$ is a weight matrix, $\mathbf{b}$ a bias, and $\phi$ an activation function. Stacking several layers makes it possible to build hierarchical representations of the data, each level extracting more abstract features than the previous one. In the quantum setting, this idea is transposed in the form of parametrised circuits organised in successive blocks. In what follows, we focus on generative adversarial networks, a neural network model relevant to anomaly detection.
+
+Generative adversarial networks (GANs) are a class of unsupervised learning algorithms. Introduced by Goodfellow et al.\ in 2014, they were originally intended to solve imaging problems such as image generation, object detection and face recognition, and they quickly showed remarkable performance.
+
+A GAN involves two neural networks placed in competition in a game-theoretic scenario. One generates a sample (the Generator), while its adversary (the discriminator) tries to detect whether it is real or not. By repeating this exercise, the discriminator learns to tell real from fake, while the generator learns to generate data that come closer to reality. The discriminator assigns the generated data a score between 0 and 1: a score of 1 means that the data look real and a score of 0 means that they are fake. The generator then uses the discriminator's feedback to improve, trying to create more realistic data \cite{herr2021}. Training is thus repeated until a Nash equilibrium is reached.
+
+\subsection{Theory}
+
+Mathematically speaking, a GAN is based on a two-player zero-sum game, defined on a probability space $(\Omega, \mathcal{B}, \mu_r)$. The generator's set of strategies is the set of probability measures $\mu_G$ on $(\Omega, \mathcal{B})$, and the discriminator's set of strategies is the set of measurable functions $D : \Omega \to [0,1]$. The generator and the discriminator aim, respectively, to minimise a loss function and to maximise a gain function. Traditionally, the discriminator's gain function is given by:
+\[
+L_D(D;G) = \mathbb{E}_{x\sim\mu_r}[\log D(x)] + \mathbb{E}_{x\sim\mu_G}[\log(1 - D(x))],
+\]
+while the generator's loss function is given by:
+\[
+L_G(G;D) = \mathbb{E}_{x\sim\mu_G}[\log(1 - D(x))].
+\]
+Hence a min-max problem:
+\[
+\min_G\max_D\;\Bigl(L(\mu_G, D) = \mathbb{E}_{x\sim\mu_r}\bigl[\ln D(x)\bigr] + \mathbb{E}_{x\sim\mu_G}\bigl[\ln(1 - D(x))\bigr]\Bigr)
+\]
+
+A fundamental result on GANs establishes that, for a strategy $\mu_G$ of the generator, the optimal strategy of the discriminator is given by
+\[
+D^*(x) = \frac{d\mu_r}{d(\mu_r + \mu_G)}(x).
+\]
+In other words, for a fixed generator, the optimal discriminator locally compares the density of the real data with that of the generated data.
+
+In practice, however, instability problems are observed when training GANs. On the one hand, the discriminator may become very good very quickly compared with the generator; in this case, it returns very small gradients, which prevents the generator from making effective progress. On the other hand, the generator may discover a region of the space where the discriminator is locally weak and start producing samples almost exclusively in that zone. This phenomenon, known as \emph{mode collapse}, severely reduces the diversity of the generated data. These difficulties are further accentuated when the data live in high-dimensional spaces, as in our case.
+
+However, work on quantum variants, which we will describe in detail, has made it possible to implement a quantum approach that may improve the computational complexity \cite{qgan2023}. In the quantum formalism, the data are no longer points $x$, but quantum states described by density matrices $\rho$.
+
+Concretely, the discriminator becomes a measurement operator $T$ (with $0 \leq T \leq I$), and the probability that a state $\rho$ is classified as real is given by the Born rule:
+\[
+\mathbb{P}(\text{real} \mid \rho) = \mathrm{Tr}(\rho T).
+\]
+
+In other words, the classical expectation is replaced by a trace:
+\[
+\mathbb{E}_{x\sim\mu}[D(x)] \;\longrightarrow\; \mathrm{Tr}(\rho T).
+\]
+
+Applying this correspondence, the real and generated distributions become two density matrices $\rho_r$ and $\rho_G$, and the learning problem takes the form of a min-max game:
+\[
+\min_{\rho_G}\;\max_{0\leq T\leq I}\;\bigl[\mathrm{Tr}(\rho_r T) + \mathrm{Tr}(\rho_G(I - T))\bigr].
+\]
+
+In practice, these objects are parametrised by quantum circuits. The generator is modelled by a unitary transformation $\hat{U}_G$ applied to an initial state $\rho_0$, which gives
+\[
+\rho_G = \hat{U}_G\,\rho_0\,\hat{U}_G^\dagger.
+\]
+
+The discriminator is also implemented by a unitary transformation $\hat{U}_D$ followed by a projective measurement $\Pi$, which defines the measurement operator
+\[
+T = \hat{U}_D^\dagger\,\Pi\,\hat{U}_D.
+\]
+
+The operators $\hat{U}_D$ and $\hat{U}_G$ are unitary transformations acting on the Hilbert space $\mathcal{H}$ in which the data are encoded:
+\[
+\hat{U}_G(t) = e^{-i(\hat{H}_G + \lambda\hat{V}_G)t},\quad \hat{U}_D(t) = e^{-i(\hat{H}_D + \lambda\hat{V}_D)t}.
+\]
+
+The additional parameters, $\hat{V}_G$ and $\hat{V}_D$, make it possible to enlarge the space of accessible transformations, by incorporating more complex quantum interactions, in particular entanglement or higher-order correlations. The parameter $\lambda$ thus controls the strength of this expressiveness.
+
+\subsection{QGANs for fraud detection}
+
+It should be noted that GANs were originally designed for imaging problems such as image generation, face recognition and object detection. Only much later was the paradigm extended to fraud detection. What does this look like in practice? Inspired by (Seyyede, Ali \& Saeed, 2023) \cite{aftabi2023}, we introduce a model with three main components:
+
+\begin{itemize}
+    \item \textbf{Anomaly generation:} the first component is a QGAN model, used to generate atypical synthetic observations. These artificial data are designed to be hard to distinguish from the real data, while lying on the periphery of the distribution, which makes it possible to simulate potentially fraudulent behaviour.
+    \item \textbf{Data augmentation:} the second step is the creation of a standard labelled dataset, carried out in three stages. In the first stage, the outlier samples produced by the first component are appended to the end of the real data. Note that the number of artificial outlier samples is taken to be equal to the number of real samples, for data balance. In the second stage, all samples are labelled according to one of two possible approaches: (1) use machine learning algorithms to estimate a pseudo-target label for the samples, or (2) assign fraud-prone labels to the synthetic samples and no-fraud labels to the samples in the main data. In the last stage, all samples are shuffled to ensure an appropriate distribution of the samples across the training and test sets, which leads to better generalisation and avoids overfitting.
+    \item \textbf{Fraud detection:} finally, a third step consists of applying a classification method to the dataset synthesised in the previous step. The classifier learns to distinguish normal behaviour from synthetic anomalies, thus making it possible to detect fraudulent financial statements. We choose to use an XGBOD model for the classification. Figure~\ref{fig:qgan} illustrates the three main steps of the model.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.8cm,
+    box/.style={draw, rounded corners, align=center, minimum height=0.9cm, font=\scriptsize},
+    obox/.style={box, fill=orange!15},
+    pbox/.style={box, fill=magenta!12},
+    gbox/.style={box, fill=green!15},
+    arr/.style={-{Latex[length=1.8mm]}, thick}
+]
+\node[obox] (data) {Real data};
+\node[obox, right=of data] (pre) {Preprocessing\\+ quantum encoding};
+\node[pbox, right=of pre] (qgan) {QGAN\\anomaly generation};
+\node[pbox, above=of qgan] (lat) {Latent $z\sim p(z)$};
+\node[obox, right=of qgan] (aug) {Augmented dataset\\pseudo-labelled};
+\node[gbox, right=of aug] (clf) {Final classifier\\XGBOD};
+\node[gbox, right=of clf] (score) {Fraud score\\/ decision};
+\draw[arr] (data) to (pre);
+\draw[arr] (pre) to (qgan);
+\draw[arr] (lat) to (qgan);
+\draw[arr] (qgan) to (aug);
+\draw[arr] (aug) to (clf);
+\draw[arr] (clf) to (score);
+\end{tikzpicture}}
+\caption{Simplified fraud detection pipeline based on a QGAN.}
+\label{fig:qgan}
+\end{figure}
+
+% ===========================================================================
+\section{Layered networks}
+
+\subsection{Motivation and position in the pipeline}
+
+The previous sections presented two main families of unsupervised algorithms: variational quantum clustering (VQC, Section~\ref{subsec:vqc}) and the Q-OCSVM (Section~\ref{sec:qocsvm}). These approaches share the same logic: modelling the normal behaviour of transactions without resorting to labels, and they form the core of our quantum contribution. Their common limitation is, however, well identified: in the absence of labels, the detection signal remains blurred, and the calibration of the decision threshold ($\tau$ in the VQC, $\nu$ in the OCSVM) relies on heuristics or on a subset annotated a posteriori.
+
+We introduce here a third building block in the modular pipeline: the \emph{layered cascade}. Its principle is radically different from the previous approaches: it exploits the training labels available in the public datasets to learn a progressive decision boundary, but it fits into the same \emph{plug \& play} architecture: it takes place just after an unsupervised algorithm (VQC or Q-OCSVM) that makes it possible to label the data.
+
+The cascade fulfils two complementary roles in our approach. First, it is the \textbf{classical supervised baseline} against which we compare the performance of the quantum algorithms: without this reference, it would be impossible to measure the real contribution of the quantum building blocks. Second, and this is the subject of the second part of this section, the cascade is an \textbf{extensible algorithmic framework}: we explore to what extent one or more of its layers can be replaced by variational quantum circuits, opening the way to a \emph{hybrid cascade} whose potential and limits we discuss in the light of the recent literature.
+
+\subsection{Principle of cascade detection}
+
+The guiding idea is simple: rather than applying a single heavy model to all transactions, we chain several classifiers of increasing complexity, each processing only the cases judged suspicious by the previous model. This architecture is motivated by two constraints specific to fraud detection.
+
+The first is the \emph{extreme class imbalance}: frauds typically represent less than 0.2\% of the transactions in the European Credit Card dataset that we use for benchmarking. A single model applied to the entire flow is mechanically biased towards the majority class. The preprocessing building blocks (SMOTE, Tomek Links) described in a previous section partly correct this bias during training, but not at inference, where the imbalance is structural.
+
+The second constraint is the \emph{asymmetric recall/precision trade-off} specific to the banking domain: blocking the card of a legitimate customer (false positive) has a measurable user experience cost, but missing a fraud (false negative) has a direct financial cost. The cascade makes it possible to manage this trade-off in a fine-grained way, by adjusting the threshold of each layer independently rather than a single global hyperparameter.
+
+\paragraph{General architecture.} The cascade is organised in $L$ stages ordered from the simplest to the most complex. Each stage $\ell$ receives a subset $\mathcal{S}_\ell \subseteq \mathcal{X}$ as input, produces a fraud probability $p_\ell(\vec{x})$ for each transaction, and passes on to the next stage only those satisfying $p_\ell(\vec{x}) > \tau_\ell$, where $\tau_\ell$ is the threshold of layer $\ell$. Transactions rejected at stage $\ell$ are definitively classified as legitimate. The final decision is issued by the last stage $L$.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.7cm,
+    box/.style={draw, rounded corners, align=center, minimum height=1.6cm, text width=2.3cm, font=\small},
+    arr/.style={-{Latex[length=2mm]}},
+    rej/.style={-{Latex[length=2mm]}, dashed, gray}
+]
+\node[box, fill=green!12] (l1) {\textbf{Layer 1}\\Logistic\\Regression\\$\tau_1 = 0.01$};
+\node[box, fill=yellow!20, right=of l1] (l2) {\textbf{Layer 2}\\Neural\\network (MLP)\\$\tau_2 = 0.01$};
+\node[box, fill=red!12, right=of l2] (l3) {\textbf{Layer 3}\\XGBoost\\(Expert)\\Hard decision};
+\node[right=0.9cm of l3, font=\small] (out) {Fraud / Legitimate};
+\node[above=0.6cm of l1, font=\small\itshape] (in) {All transactions};
+\node[below=0.6cm of l1, font=\small, gray] (r1) {Legitimate (\emph{rejected})};
+\node[below=0.6cm of l2, font=\small, gray] (r2) {Legitimate (\emph{rejected})};
+\draw[arr] (in) to (l1);
+\draw[arr] (l1) to node[above, font=\scriptsize] {suspicious} (l2);
+\draw[arr] (l2) to node[above, font=\scriptsize] {suspicious} (l3);
+\draw[arr] (l3) to (out);
+\draw[rej] (l1) to (r1);
+\draw[rej] (l2) to (r2);
+\end{tikzpicture}
+\caption{Architecture of the three-layer classical cascade. Transactions rejected at each stage are definitively classified as legitimate; only the suspicious ones move on to the next, more complex classifier.}
+\label{fig:cascade}
+\end{figure}
+
+\subsection{Description of the three classical layers}
+
+We implement a cascade with $L = 3$ stages on the European Credit Card dataset (285,315 transactions, 492 frauds, i.e.\ 0.172\%). The preprocessing applied upstream is the one described in a previous section: a \texttt{RobustScaler} is applied to the \texttt{Amount} and \texttt{Time} columns (the \texttt{RobustScaler} being preferred to the \texttt{StandardScaler} because it is less sensitive to the extreme amounts characteristic of frauds), and the dataset is split 80/20 with stratification on the labels, which guarantees that the proportion of frauds remains exactly the same in the training set and in the test set as in the original dataset.
+
+\subsubsection*{Layer 1: Logistic Regression (the sieve)}
+
+The first layer is intentionally the simplest and fastest model. Its role is not to decide precisely, but to massively filter out the obviously legitimate transactions while guaranteeing near-perfect recall on frauds. We train a logistic regression with the option \texttt{class\_weight='balanced'}, which compensates for the imbalance by assigning each class a weight inversely proportional to its frequency. The threshold is set to $\tau_1 = 0.01$: any transaction for which the model estimates a fraud probability above 1\% is passed on to the next layer. This deliberately very low threshold guarantees maximal recall (no fraud should be lost at the first layer) at the cost of a large number of false positives passed downstream. In practice, this layer eliminates between 60 and 70\% of the legitimate transactions at the very first stage.
+
+\subsubsection*{Layer 2: the MLP Neural Network (the analyst)}
+
+The second layer is a multilayer neural network (\emph{Multi-Layer Perceptron}, MLP), trained \emph{only} on the transactions that the logistic regression judged suspicious. This restriction is crucial: by focusing the learning on ambiguous cases, the MLP develops an internal representation specifically suited to the difficult boundary zone between persistent false positives and true frauds. The architecture has two hidden layers of 32 and 16 neurons respectively, with \texttt{ReLU} activation and the \texttt{Adam} optimiser. $L_2$ regularisation (parameter \texttt{alpha}$= 10^{-4}$) prevents overfitting on the reduced subset received as input. The threshold is kept at $\tau_2 = 0.01$.
+
+\subsubsection*{Layer 3: XGBoost (the expert)}
+
+The last layer is the most powerful model of the cascade. It receives only a tiny fraction of the original data (the cases that neither the logistic regression nor the MLP managed to rule out) and must make a final decision. We use an XGBoost with 200 trees (\texttt{n\_estimators=200}), a low learning rate (\texttt{learning\_rate=0.05}) and \texttt{scale\_pos\_weight=20} to compensate for the residual imbalance in the subset. The decision is hard: the model outputs a binary label with no intermediate threshold.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Stage & Model & Threshold $\tau$ & Data received (estimate) \\
+\midrule
+1 & Logistic Regression & 0.01 & 100\% \\
+2 & MLP ($32 \to 16$ neurons, ReLU) & 0.01 & $\sim$30 to 40\% \\
+3 & XGBoost (200 trees) & hard decision & $< 5\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Summary of the three layers of the classical cascade, with the filtering threshold and the volume of data processed at each stage.}
+\label{tab:cascade-layers}
+\end{table}
+
+\subsection{Results of the classical cascade}
+
+The cascade is evaluated on the test set (20\% of the dataset, never seen during training) via the cascade inference function, which faithfully reproduces the progressive filtering without any data leakage. The results are reported in Table~\ref{tab:cascade-results}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Metric & 3-layer cascade & Random Forest \\
+\midrule
+F1-score (fraud class) & 0.84 & 0.94 \\
+Recall & 0.92 (macro avg) & 0.97 \\
+Precision & 0.92 (macro avg) & 0.69 \\
+Transactions seen by layer 3 & $< 1\%$ & 100\% \\
+\bottomrule
+\end{tabular}
+\caption{Results of the cascade compared with the Random Forest baseline (seed \texttt{SEED=19}).}
+\label{tab:cascade-results}
+\end{table}
+
+\paragraph{Assessment.} The first lesson is that the cascade achieves very good recall performance while keeping the expert model (XGBoost) at a reduced processing volume: more than 95\% of the transactions are decided in only one or two steps, which makes the approach efficient in production. Unlike the VQC and the Q-OCSVM, the cascade \emph{requires} training labels. It therefore cannot be applied directly to the unlabelled BNP data. On the other hand, it offers a rigorous point of comparison on labelled public datasets and is a natural candidate for the supervised classification step in a hybrid scheme.
+
+\subsection{Quantum extension of the cascade}
+
+The classical cascade described above relies on three fully classical layers. A natural question then arises: is it possible, and relevant, to replace one or more of these layers with a variational quantum circuit? We explore this direction here in the light of the recent literature, distinguishing the substitutions that seem justified to us on algorithmic grounds from those that remain essentially speculative today.
+
+\subsubsection{Why insert a quantum layer into the cascade?}
+
+The main argument in favour of hybridisation is the \emph{expressiveness of the Hilbert space}: by encoding a transaction $\vec{x} \in \mathbb{R}^d$ into a quantum state $\ket{\psi(\vec{x})} = U(\vec{x})\ket{0}^{\otimes n}$, we embed the data in a space of dimension $2^n$, in which very complex non-linear decision boundaries can be represented with far fewer parameters than a classical network of the same expressiveness would require \cite{havlicek2019, schuld2019}. This advantage is particularly relevant for the final layers of the cascade, which operate on very reduced subsets ($< 5\%$ of the data) and must draw fine boundaries between persistent false positives and true frauds. The expressiveness of the quantum kernel is likely to bring some gain for this type of problem.
+
+\subsubsection{An example of replacement}
+
+In connection with Section~\ref{sec:qocsvm}, it seemed interesting to us to look at supervised Q-SVM methods. The three-layer cascade progressively filters the transactions. The subset processed by the last layer therefore consists precisely of the most ambiguous cases: the transactions that neither a linear model nor a standard neural network managed to classify with certainty. This is therefore where the expressiveness of a quantum kernel classifier is most likely to bring a real gain.
+
+This choice is also motivated by the complexity constraint specific to quantum algorithms. The supervised Q-SVM relies on computing a Gram matrix of size $N \times N$, which requires $N(N-1)/2$ quantum circuit executions. Applied to the entire transaction flow, this cost would be prohibitive. Applied to the subset of layer 3, $N$ is of the order of a few hundred to a few thousand points: the computation therefore becomes feasible.
+
+\subsubsection{Principle of the supervised Q-SVM}
+
+The supervised Q-SVM is the labelled variant of the Q-OCSVM described in Section~\ref{sec:qocsvm}. Whereas the Q-OCSVM seeks to model a single support, that of normal transactions, in the absence of labels, the supervised Q-SVM has two explicitly labelled classes (fraud / legitimate) and seeks to draw the maximum-margin boundary between them in the Hilbert space induced by the quantum kernel.
+
+Formally, we start from the same primal problem as the classical SVM (see Section~\ref{sec:svm}), which we will not explain again.
+
+The difference between the two algorithms is fundamental from the optimisation point of view, although they share the same kernel computation circuit. The Q-OCSVM seeks to confine the normal data to one side of a hyperplane, with the origin playing the role of the artificial opposing class. The supervised Q-SVM, on the other hand, has the real labels of both classes: it can therefore calibrate the decision boundary directly on the true fraud examples present in the subset passed on by layer 2. This additional information mechanically improves precision without degrading recall, since the boundary is explicitly optimised to separate the two classes rather than to model a region of normality.
+
+In terms of optimisation, we obtain the following dual problem:
+\begin{equation}
+\begin{array}{lll}
+\displaystyle\max_{\vec{\alpha}} & \displaystyle\sum_{i=1}^{N}\alpha_i - \frac{1}{2}\sum_{i,j=1}^{N}\alpha_i\alpha_j y_i y_j K_Q(\vec{x}_i, \vec{x}_j) & \\[3ex]
+\text{subject to} & 0 \leq \alpha_i \leq C, & \forall i \in \{1,\dots,N\} \\[1ex]
+& \displaystyle\sum_{i=1}^{N}\alpha_i y_i = 0 &
+\end{array}
+\label{eq:qsvm-dual}
+\end{equation}
+
+The parameter $C$ here controls the trade-off between margin and classification errors, and can be calibrated independently of the parameter $\nu$ of the Q-OCSVM.
+
+\subsection{Feasibility}
+
+This quantum strategy remains theoretical. Indeed, the size of the subset passed on to layer 3 remains of the order of a few hundred transactions, which requires a number of qubits that is currently out of reach.
+
+% ===========================================================================
+\section{Tests and comparisons}
+
+How should our model be evaluated? In this part we test 4 different models. This testing phase analyses the performance of the quantum implementations of the SVM and OCSVM algorithms. We put the emphasis on the latter by devoting a whole part of the tests to them, because they are recognised as the most promising for quantum anomaly detection. In addition, we evaluate the third algorithm on the BNP dataset to detect weak signals.
+
+\subsection{Comparison of 4 algorithms on a third-party dataset}
+
+We compare 4 different algorithms that evaluate our theoretical directions for a quantum model.
+\begin{enumerate}
+    \item Supervised classical algorithm: Preprocessing + Random Forest
+    \item Unsupervised quantum algorithm: Q-OCSVM
+    \item Self-supervised hybrid algorithm: Q-OCSVM + Random Forest
+    \item Supervised quantum algorithm: Preprocessing + Q-SVM
+\end{enumerate}
+We evaluate our four algorithms on the breast cancer dataset \cite{street1993}, which contains a total of 569 samples. Unlike the experiments on bank fraud, we chose here a dataset dealing with a medical problem, where the labels correspond to the diagnostic classes of the dataset: there are 357 samples with a negative label (benign disease) and 212 samples with a positive label (malignant disease). We chose it because it is small with a good class balance, which makes it possible to obtain good results without much computing power. The entire dataset was kept, without any subsampling. The data were split with a 70/30 ratio, defining the training and test sets, the latter then being subdivided to provide the validation and final evaluation points. To project the features of this dataset into a 4-dimensional embedding space, a standardised preprocessing pipeline was applied: it includes median imputation, standardisation of the numerical variables and dimensionality reduction via PCA. For the quantum models, these coordinates are rescaled to the interval $[0, \pi]$ to allow the computation of the quantum kernel. Finally, although the initial imbalance is moderate, the supervised branches apply a local SMOTE-Tomek treatment to the training data in order to feed the models with strictly balanced classes.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Model & Precision & Recall & $F_1$ & MCC & Positive rate \\
+\midrule
+Algo1\_RF\_supervised & 0.920 & 0.972 & 0.945 & 0.850 & 0.658 \\
+Algo3\_OC\_QSVM\_plus\_RF\_pseudo & 0.697 & 0.972 & 0.812 & 0.393 & 0.868 \\
+Algo4\_QSVM\_supervised & 0.770 & 0.803 & 0.786 & 0.414 & 0.649 \\
+Algo2\_OC\_QSVM & 0.750 & 0.718 & 0.734 & 0.319 & 0.596 \\
+\bottomrule
+\end{tabular}
+\caption{Scores of the 4 algorithms on the breast cancer dataset.}
+\label{tab:breast}
+\end{table}
+
+To interpret our results correctly, it is essential to look beyond simple precision. In our context, recall is king: missing an anomaly is far more costly than raising a false alarm. The $F_1$ score and the MCC coefficient then allow us to check that the model remains balanced and does not ``cheat'' by declaring all the data suspicious.
+
+\paragraph{Algorithm 1: Supervised Classical Random Forest.} This is the reference model. With an $F_1$ of 0.945 and an MCC of 0.850, it tops the ranking. Having had full access to the labels during training, it draws optimal decision boundaries and sets the upper limit of performance on this dataset.
+
+\paragraph{Algorithm 3: The Self-supervised Hybrid approach.} This model acts as an excellent safety net. It manages to detect as many anomalies as the classical model (recall of 0.972) without having had access to the true labels at the start. The counterpart of this very high sensitivity is that it triggers more false alarms (precision of 0.697, MCC of 0.393). It is therefore an ideal candidate to act as a first-line filter in a cascade architecture.
+
+\paragraph{Algorithm 4: Supervised Q-SVM.} The performance of this purely quantum algorithm is more modest ($F_1$ of 0.786). This is a logical and expected result: being restricted to an encoding on 4 qubits, the mathematical space generated is not yet large enough to compete with the complexity of classical decision trees. It nevertheless proves that the quantum separation logic works.
+
+\paragraph{Algorithm 2: Q-OCSVM.} With an $F_1$ of 0.734, this model comes last. This position is explained by the extreme difficulty of its task: it had to isolate the anomalies in a purely unsupervised way, without ever having encountered any during training. Under these conditions, achieving such a score demonstrates the value of opting for a self-supervised hybrid approach rather than an unsupervised one.
+
+While the purely quantum approaches (supervised Q-SVM and One-Class Q-SVM) logically remain behind mature classical methods, these results are nonetheless encouraging. Obtained from a projection into a Hilbert space limited to 4 qubits (hence of dimension $2^4 = 16$), they show tangibly that, despite current hardware and dimensional limitations, quantum algorithms do manage to separate the data, extract signal and learn relevant representations. This validates the concept of the hybrid cascade and opens the way to future optimisations as access to processors allowing more expressive \emph{feature maps} becomes more widespread.
+
+For the classical supervised part, we chose to use Random Forest because it is a standard machine learning algorithm that generally gives very good results out of the box, without having to spend a long time tuning its hyperparameters. It is also quite stable: it produces correct results wherever it is called.
+
+Finally, we stress that we could very well have plugged in another, more specific supervised algorithm to take as input the labels created by the Q-OCSVM of Algorithm 3; in particular, we could have coupled it with the layered networks described in Part~6. However, to keep the results clearly readable, and for fear of drowning our implementation in a complexity that would exceed our computing power, we preferred to evaluate the algorithms independently.
+
+\subsection{Application to the BNP dataset}
+
+To evaluate our pipeline directly on the BNP dataset, we unfortunately do not have any labels. We therefore opted for two approaches. First, we can compute the silhouette coefficient of our result. This coefficient is widely used in the literature to evaluate unsupervised algorithms.
+
+The silhouette coefficient is the mean of the scores $s_i$ computed at each point. We define the external separation $b_i$, which is the mean distance between point $i$ and all the points of the nearest neighbouring cluster, as well as the internal cohesion $a_i$, which is the mean distance between point $i$ and all the other points in the same cluster.
+\[
+s_i = \frac{b_i - a_i}{\max(a_i, b_i)}
+\]
+
+Note that each $s_i$, and therefore the silhouette coefficient, lies in the interval $[0, 1]$. The silhouette coefficient is a validation metric that measures the quality of a data partition by evaluating the consistency of each point with respect to its own group (the cluster) compared with the others. See \cite{rousseeuw1987} and \cite{shahapure2020} for more details on the silhouette coefficient and its relevance.
+
+Taking a subsample of 5000 rows of the BNP dataset and applying Algorithm 3, we obtain a silhouette coefficient of 0.046233. The algorithm classified 150 data points as suspicious (3\%). The silhouette score is low, but this was expected, because this metric favours compact, well-separated groups in geometric space, whereas in fraud, suspicious behaviour is often diffuse, heterogeneous and very much in the minority, and therefore naturally close to the main cloud. Creating clusters is not the philosophy of SVM algorithms, and in addition the low rate of suspicious points, 3\%, does not optimise our algorithm for this metric. The small value of the silhouette coefficient is therefore not alarming and does not call the model into question.
+
+Given the weak validation provided by the silhouette coefficient, we decided to look in detail at what our model flagged as fraudulent trades. We randomly picked 20 data points flagged as potentially fraudulent by our algorithm and inspected their features. The analysis of these weak signals is the subject of the next part.
+
+% ===========================================================================
+\section{Weak signal analysis (BNP)}
+
+Studying the 20 trades that were ``flagged'' by Algorithm 3 (see the previous part) on a subsample of 5000 rows of the BNP dataset, it appears that the alerts are not random. On the contrary, they fall into broad families of anomalies that correspond to classic fraud signals in capital markets. The main categories we retain are the following:
+\begin{itemize}
+    \item night-time or out-of-time-zone entries;
+    \item abnormal product durations;
+    \item temporal inconsistencies and backdating cases;
+    \item modifications by an unauthorised third party;
+    \item extreme amounts;
+    \item cross-border situations with no apparent justification.
+\end{itemize}
+These categories make it possible to link the trade data to plausible fraud mechanisms. However, the interpretation must be cautious, because an abnormal transaction is not necessarily fraudulent. Several factors can explain a flag, including a simple error in the dataset. Nevertheless, a transaction detected as abnormal deserves a priority investigation: this was precisely the specification requested by Mr.\ Gios.
+
+\subsection{Night-time and/or out-of-time-zone entries}
+
+The first category groups transactions recorded at atypical times, in particular when they seem incompatible with the time zone of the country concerned. In a globalised and interconnected trading context, it makes sense that some teams work on several marketplaces and therefore at surprising hours. Nevertheless, an unusual time remains a risk signal, because it may reflect activity that is less visible to the control teams or a non-standard use of access rights.
+
+The most striking example in our corpus is a Global Equities / Equity Derivatives trade entered by a user located in India, with an anomaly score of 0.030, the highest among the suspicious transactions. The trade is timestamped at 01:53 UTC, with an active cross-border flag. This combination is particularly sensitive: the operation is carried out from a location different from that of the portfolio, at a time that does not correspond to a normal monitoring window for the portfolio concerned. Even if an operational explanation remains theoretically possible, such a case is a good example of a transaction that should be examined as a priority.
+
+From a fraud perspective, this type of pattern is compatible with several scenarios: use of an access from another geographical area, undeclared delegation of trade entry, or simply a wish to act at a time when controls are less immediate.
+
+\subsection{Abnormal product durations}
+
+The second broad category groups transactions whose lifetime is very clearly unconventional. Several of the detected trades have maturities of several decades, sometimes exceeding 25,000 days. Even taking long-dated or structured products into account, such values are very atypical and are one of the most discriminating signals in our analysis.
+
+A particularly telling case is that of two almost identical Global Equities / Prime Services trades, entered one minute apart, with a duration of 26,314 days, i.e.\ about 72 years. The almost immediate repetition of two operations with very similar parameters, combined with such an extreme maturity, makes an explanation by simple manual entry unconvincing. This kind of pattern may suggest unusual automation, abnormal duplication, or deliberate manipulation of the product parameters.
+
+For someone wishing to commit fraud, an abnormal duration on a trade can have several effects. It can be used to make a transaction less comparable to the rest of the flow, to artificially shift the control horizon, or to hide a real exposure in an unusual structure.
+
+\subsection{Temporal inconsistencies and backdating}
+
+The third family of anomalies concerns inconsistencies between the transaction, input and reference dates. In a normal context, a trade is entered on the same day or within a very short delay. When gaps of several days, weeks or even months are observed, this is suspicious.
+
+One of the most striking cases in our sample concerns a Global Macro / Developed Markets Rates trade for which the TRADE DATE is in February 2024 while the INPUT DATE goes back to December 2022. Such a gap, of the order of fifteen months, is extremely hard to explain in a normal setting. This case can be interpreted as a typical example of backdating or of a modification aimed at distorting the historical reading of the operation.
+
+From the point of view of fraud types, these temporal inconsistencies are important because they point to classic mechanisms of \emph{late booking} or \emph{back-dating}. An operator may try to record a trade after the fact, to correct its date in order to change its impact on reporting, or to artificially reposition a transaction within a given period. Here again, the algorithm does not provide proof, but it precisely detects the cases where the chronology seems incompatible with normal activity.
+
+\subsection{Modifications by an unauthorised third party}
+
+Another central category groups transactions whose last modifier is not the user who originally created them. In a controlled environment, this situation can sometimes be legitimate, for example when a support team corrects a clerical error. But from a monitoring perspective, it is a particularly sensitive criterion, because it directly affects the audit trail.
+
+A representative example is a Global Credit / Credit Financing trade initiated from India, with an active cross-border flag, and then modified by another user.
+
+This type of anomaly is particularly important in the context of the PSC, since our aim is to explicitly stress the value of detecting scenarios of internal collusion or identity theft, which remain hard to capture with classical control rules.
+
+\subsection{Extreme amounts}
+
+The fifth broad category concerns transactions whose amount is very far from the usual practices of the desk, the product or the trader in question. An extreme amount is an essential indicator because it can signal excessive position-taking, an unusual transfer of value or an attempt to hide a real exposure.
+
+In the most classic fraud scenarios, excessive notionals are often used to artificially amplify an exposure, to quickly offset a loss, or to transfer value to a given counterparty.
+
+\subsection{\emph{Cross-border} situations with no apparent justification}
+
+Finally, we can point out cases where the location of the trading site differs from that of the portfolio or of the parent entity. In an international bank, this phenomenon can exist for legitimate organisational reasons. But its repetition, or its combination with other anomalies, makes it a clear aggravating factor.
+
+A \emph{cross-border} flag on its own is not necessarily fraudulent. However, it complicates traceability, blurs responsibilities and can make it easier to bypass the normal control circuits. In internal fraud scenarios, this type of geographical gap often serves as a vehicle for wider concealment.
+
+\subsection{Conclusion}
+
+To conclude, our algorithms allowed us to isolate transactions that are a priori fraudulent, or at least doubtful. We were able to group these frauds into categories that make it possible to match business intuition, Mr.\ Gios's insights and the reality of the data.
+
+We think it is important to insist: a transaction detected as an anomaly is not automatically a proven fraud. The role of our method is to prioritise investigations and to bring the most suspicious cases to the surface. In the context of the PSC, this result is already very encouraging: it shows that an anomaly detection approach does indeed bring out transactions compatible with realistic scenarios of complex fraud.
+
+\begin{sidewaystable}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{rllllllrclllcccrc}
+\toprule
+\shortstack{USER\\UID} & REFERENCE & DATE & \shortstack{GLOBAL\\BUSINESS\\LINE} & \shortstack{SUB\\BUSINESS\\LINE} & \shortstack{TRADE\\DATE} & \shortstack{INPUT\\DATE} & \shortstack{Product\_\\Duration\_Days} & \shortstack{DEAL\\DIRECTION} & \shortstack{PRODUCT\\ATP TYPE} & \shortstack{USER\\COUNTRY} & \shortstack{DT MIFID\\INPUT UTC} & \shortstack{FRX\\ELIGIBILITY} & \shortstack{CROSS\\BORDER} & \shortstack{LAST\\MODIFIED\\USER} & \shortstack{anomaly\\\_score} & \shortstack{pred\\\_suspect} \\
+\midrule
+89333  & UID-2346 & 28/03/2024 00:00 & GLOBAL EQUITIES & EQUITY DERIVATIVES      & 21/02/2024 & 21/02/2024 00:00 & 114.0   & B & PROD-207 & INDIA                    & 21/02/2024 01:53 & 0 & 1 & 0 & 0.029911 & 1 \\
+117664 & UID-478  & 17/04/2024 00:00 & GLOBAL MACRO    & DEVELOPED MARKETS RATES & 19/03/2024 & 19/03/2024 00:00 & 30.0    & B & PROD-238 & UNITED STATES OF AMERICA & 19/03/2024 14:46 & 1 & 0 & 0 & 0.028914 & 1 \\
+202842 & UID-1596 & 15/05/2024 00:00 & GLOBAL CREDIT   & TRADING FLOW            & 17/03/2023 & 17/03/2023 00:00 & 1739.0  & B & PROD-260 & UNITED KINGDOM           & 17/03/2023 10:44 & 1 & 0 & 0 & 0.028636 & 1 \\
+118270 & UID-86   & 17/04/2024 00:00 & GLOBAL MACRO    & DEVELOPED MARKETS RATES & 15/04/2024 & 22/02/2024 00:00 & NaN     & B & PROD-238 & UNITED KINGDOM           & 17/04/2024 14:49 & 1 & 0 & 0 & 0.028159 & 1 \\
+300534 & UID-294  & 13/08/2024 00:00 & GLOBAL CREDIT   & TRADING FLOW            & 17/07/2024 & 17/07/2024 00:00 & 28.0    & B & PROD-142 & UNITED KINGDOM           & 17/07/2024 15:49 & 1 & 1 & 0 & 0.026302 & 1 \\
+12636  & UID-1566 & 05/03/2024 00:00 & GLOBAL CREDIT   & FINANCING               & 04/03/2024 & 04/03/2024 00:00 & NaN     & B & PROD-238 & INDIA                    & 04/03/2024 10:39 & 1 & 1 & 1 & 0.025190 & 1 \\
+236987 & UID-36   & 14/06/2024 00:00 & GLOBAL EQUITIES & PRIME SERVICES          & 12/12/2023 & 12/12/2023 00:00 & 26314.0 & B & PROD-206 & HONG KONG, SAR CHINA     & 12/12/2023 10:35 & 1 & 0 & 0 & 0.025189 & 1 \\
+236657 & UID-36   & 14/06/2024 00:00 & GLOBAL EQUITIES & PRIME SERVICES          & 12/12/2023 & 12/12/2023 00:00 & 26314.0 & B & PROD-206 & HONG KONG, SAR CHINA     & 12/12/2023 10:36 & 1 & 0 & 0 & 0.025161 & 1 \\
+264485 & UID-2142 & 11/07/2024 00:00 & GLOBAL CREDIT   & TRADING FLOW            & 31/05/2024 & 31/05/2024 00:00 & 1846.0  & B & PROD-260 & UNITED KINGDOM           & 31/05/2024 09:54 & 1 & 1 & 0 & 0.024552 & 1 \\
+312097 & UID-475  & 27/08/2024 00:00 & ALM-TREASURY    & BNPP SA METROPOLE       & 30/07/2024 & 30/07/2024 00:00 & 1.0     & S & PROD-188 & FRANCE                   & 30/07/2024 14:12 & 1 & 1 & 0 & 0.023358 & 1 \\
+110025 & UID-614  & 10/04/2024 00:00 & GLOBAL MACRO    & DEVELOPED MARKETS RATES & 09/04/2024 & 09/04/2024 00:00 & 2.0     & B & PROD-276 & UNITED STATES OF AMERICA & 09/04/2024 18:35 & 1 & 1 & 0 & 0.023274 & 1 \\
+481734 & UID-1925 & 23/01/2025 00:00 & GLOBAL EQUITIES & EQUITY DERIVATIVES      & 10/01/2025 & 10/01/2025 00:00 & 25919.0 & S & PROD-206 & PORTUGAL                 & NaN              & 1 & 1 & 0 & 0.023249 & 1 \\
+180246 & UID-1482 & 06/05/2024 00:00 & GLOBAL EQUITIES & PRIME SERVICES          & 08/12/2021 & 08/12/2021 00:00 & 27048.0 & B & PROD-206 & HONG KONG, SAR CHINA     & 08/12/2021 05:50 & 1 & 0 & 0 & 0.023082 & 1 \\
+492607 & UID-2137 & 05/02/2025 00:00 & GLOBAL CREDIT   & TRADING EXOTICS         & 31/01/2025 & 31/01/2025 00:00 & 3808.0  & B & PROD-260 & PORTUGAL                 & 31/01/2025 10:54 & 1 & 1 & 0 & 0.022305 & 1 \\
+\bottomrule
+\end{tabular}}
+\caption{Extract of the suspicious observations ranked by anomaly score.}
+\label{tab:suspects}
+\end{sidewaystable}
+
+% ===========================================================================
+\section{Difficulties and critical assessment}
+
+\subsection{Hardware limitations}
+
+All the theoretical ambition of the algorithms we studied runs up, when it comes to implementation, against the reality of the quantum processors accessible today. The machines available in open access belong to the NISQ (\emph{Noisy Intermediate-Scale Quantum}) paradigm: a still limited number of qubits, gate fidelity limited by decoherence, and no operational error correction. These three constraints impose very concrete bounds on the depth of the circuits that can be executed and, consequently, on the size of the problem instances our algorithms can actually handle.
+
+\paragraph{Number of qubits and circuit depth.} Our algorithms, in particular the Q-OCSVM and variational clustering, rely on feature maps whose expressiveness grows with the number of qubits and the depth of the embedding circuit. Yet, on a NISQ machine, every additional qubit and gate degrades the final state through accumulated noise. There is therefore a fundamental trade-off between the expressiveness of the embedding and the reliability of the result: a circuit that is too ambitious becomes indistinguishable from measurement noise, which explains why most of the experiments published in the QML literature remain confined to toy datasets of very low dimension. This constraint matches the observation we made in Section~\ref{subsec:vqc} on the poverty of the ZZ feature map at reduced depth.
+
+\paragraph{Computing time allocated on IBM hardware.} Free access to IBM Quantum's fleet of processors (Open Plan) is capped at ten minutes of cumulative \emph{quantum time} over a sliding 28-day window, across all machines. This allowance, compared with the unit cost of one execution (each circuit requiring a large number of shots to estimate a probability or a fidelity with an acceptable standard deviation), represents in practice very few real executions. For an algorithm such as the Q-OCSVM, whose training phase requires computing a full Gram matrix of size $n \times n$ (that is, $n(n-1)/2$ independent kernel evaluations, each being a compute-uncompute circuit measured over several thousand shots), this budget is exhausted before even covering a training set of a few dozen points.
+
+\paragraph{Attempts to run the Q-OCSVM on IBM hardware.} In line with our initial goal of evaluating our algorithms on a real processor and not only on a simulator, we tried several times to submit the Q-OCSVM to the accessible IBM backends. None of these attempts led to a complete, usable run: saturated queues, jobs interrupted for exceeding the time limit, transpilation errors related to the target topology, or incompatibilities between Qiskit Runtime versions and our pipeline. Faced with these repeated obstacles, and noting moreover that even a successful run would only have covered too small a number of points to be statistically significant, we chose to refocus our efforts on the simulator (\texttt{AerSimulator}), which lets us vary the instance size, the number of qubits and the number of shots without quota constraints. This choice has an assumed cost: in the absence of realistic hardware noise, our results are an upper bound on performance, which would be degraded by gate errors, $T_1/T_2$ decoherence and measurement errors on a physical processor. The gap between the ideal simulator and real hardware remains, to date, one of the main uncertainties of our study.
+
+\paragraph{Consequences for the scope of our conclusions.} Taken together, these hardware limitations lead us to a form of methodological lucidity: our work validates the algorithmic viability of the proposed quantum building blocks, their theoretical consistency and their qualitative behaviour on a simulator, but it does not establish an effective gain in production on a real processor. Such a result would require, on the one hand, privileged access to less noisy hardware (paid offers, institutional partnerships), and on the other hand, a scaling up of the number of qubits that only a new generation of processors, or the advent of operational error correction, could make conceivable.
+
+\subsection{No labels in the BNP dataset}
+
+One of the aims of the project was to be able to evaluate our model directly on the BNP dataset, all the more so as an effort was made throughout the year to respect its specific constraints. As explained in the introduction, the BNP dataset provided to our PSC group is not labelled. This of course raises a problem for training a model, since many models are based on statistical learning from labels. We saw that it was possible to get around this obstacle by using self-supervised models, that is, models that create ``fake'' labels themselves and then learn from them. Moreover, labels are also used to evaluate a model. A real headache was therefore how to evaluate the performance of our models on the BNP dataset. We finally opted for a twofold approach: computing the silhouette coefficient and manually analysing the data categorised as fraudulent.
+
+% ===========================================================================
+\section{Conclusion and future work}
+
+\subsection{Summary}
+
+This project represents a year of collective work around an ambitious question: can quantum algorithms bring something concrete to bank fraud detection? The answer we give is nuanced, but encouraging.
+
+We tackled the problem from several complementary angles. Part of the group focused on implementing the quantum algorithms (variational clustering, Q-OCSVM, QGANs) while another part worked on data preprocessing and on the classical detection used as a reference. These two directions were then brought together to produce a coherent hybrid architecture, tested both on public datasets and on the real data provided by BNP Paribas.
+
+The main finding is the following: classical methods still perform better today on standard metrics, but quantum algorithms are not far behind, and some hybrid configurations give genuinely competitive results.
+
+The application to the BNP data is, in this respect, the result we are most proud of. Our algorithm was able to isolate transactions with objectively suspicious characteristics, grouped into families of anomalies consistent with the real fraud mechanisms described by our contact at BNP Paribas. This result validates, at least qualitatively, the usefulness of our approach.
+
+In short, what we deliver to BNP Paribas is not a ready-to-deploy system, but a solid proof of concept, an extensible modular architecture, and the conviction that quantum machine learning deserves to be followed closely as the hardware progresses.
+
+\subsection{Future work}
+
+The exploratory nature of this project opens the way to several lines of development, both algorithmic and hardware-related, to turn this proof of concept into a reliable production tool.
+
+\paragraph{Moving to real quantum processors.} All our work was carried out on a simulator (Qiskit \texttt{AerSimulator}) in order to benefit from a large circuit depth and number of shots without the noise inherent in current machines. A logical next step would be to test our models on IBM's real processors. This would make it possible to study the impact of hardware noise on the fidelity of the quantum kernels and to implement error mitigation techniques to assess the viability of the pipeline in the NISQ era.
+
+\paragraph{Re-evaluating the Quantum Fourier Transform (QFT).} Although the QFT direction was set aside during our exploratory phase for lack of literature applied to fraud, it remains a powerful tool for the spectral analysis of transactional time series. As the number of available qubits increases, it would be interesting to develop frequency-based data encodings to detect cyclic fraud patterns or high-frequency behaviour that is hard to capture with classical geometric approaches.
+
+\paragraph{Optimising scalability.} The quadratic complexity ($N^2$) of computing the Gram matrix currently limits our tests to subsamples of a few hundred transactions. Exploring Quantum Random Access Memory (QRAM) methods or core-set approaches (selection of the most informative points) is essential to allow the Q-OCSVM to process the millions of daily transactions of a large financial institution.
+
+\paragraph{Weak signals.} Given the lack of labels in the BNP dataset, an interesting approach, in order to be able to use real data, would be to obtain the weak signals currently detected by BNP's benchmark, so as to identify the potentially most fraudulent trades. The idea would be to have, in the absence of clear labels, indicators reflecting the probability of fraud of the trades studied.
+
+% ===========================================================================
+\begin{thebibliography}{99}
+
+\bibitem{boser1992} B.~E. Boser, I.~M. Guyon, V.~N. Vapnik, \textit{A training algorithm for optimal margin classifiers}, Proceedings of the fifth annual workshop on Computational learning theory, pp.~144 to 152, 1992.
+
+\bibitem{cortes1995} C.~Cortes, V.~Vapnik, \textit{Support-vector networks}, Machine Learning, vol.~20, pp.~273 to 297, 1995.
+
+\bibitem{scholkopf2001} B.~Sch\"olkopf, J.~C. Platt, J.~Shawe-Taylor, A.~J. Smola, R.~C. Williamson, \textit{Estimating the Support of a High-Dimensional Distribution}, Neural Computation, vol.~13, pp.~1443 to 1471, 2001.
+
+\bibitem{chawla2002smote} N.~V. Chawla, K.~W. Bowyer, L.~O. Hall, W.~P. Kegelmeyer, \textit{SMOTE: Synthetic Minority Over-sampling Technique}, Journal of Artificial Intelligence Research, vol.~16, pp.~321 to 357, 2002.
+
+\bibitem{rousseeuw1987} P.~J. Rousseeuw, \textit{Silhouettes: a Graphical Aid to the Interpretation and Validation of Cluster Analysis}, Journal of Computational and Applied Mathematics, vol.~20, pp.~53 to 65, 1987. \url{https://doi.org/10.1016/0377-0427(87)90125-7}.
+
+\bibitem{shahapure2020} K.~R. Shahapure, C.~Nicholas, \textit{Cluster Quality Analysis Using Silhouette Score}, IEEE 7th International Conference on Data Science and Advanced Analytics (DSAA), pp.~747 to 748, 2020. \url{https://doi.org/10.1109/DSAA49011.2020.00096}.
+
+\bibitem{street1993} W.~N. Street, W.~H. Wolberg, O.~L. Mangasarian, \textit{Nuclear feature extraction for breast cancer diagnosis}, Biomedical Image Processing and Biomedical Visualization, vol.~1905, pp.~132 to 144, 1993.
+
+\bibitem{qml_survey} J.~Biamonte, P.~Wittek, N.~Pancotti, P.~Rebentrost, N.~Wiebe, S.~Lloyd, \textit{Quantum Machine Learning}, Nature, vol.~549, pp.~195 to 202, 2017.
+
+\bibitem{schuld2019} M.~Schuld, N.~Killoran, \textit{Quantum Machine Learning in Feature Spaces}, Physical Review Letters, vol.~122, 040504, 2019.
+
+\bibitem{havlicek2019} V.~Havl\'i\v{c}ek, A.~D. C\'orcoles, K.~Temme, A.~W. Harrow, A.~Kandala, J.~M. Chow, J.~M. Gambetta, \textit{Supervised learning with quantum-enhanced feature spaces}, Nature, vol.~567, pp.~209 to 212, 2019.
+
+\bibitem{kerenidis_qmeans} I.~Kerenidis, J.~Landman, A.~Luongo, A.~Prakash, \textit{q-means: A quantum algorithm for unsupervised machine learning}, Advances in Neural Information Processing Systems (NeurIPS), 2019.
+
+\bibitem{kerenidis_spectral} I.~Kerenidis, J.~Landman, \textit{Quantum spectral clustering}, Physical Review A, vol.~103, 042415, 2021.
+
+\bibitem{bermejo_orus} P.~Bermejo, R.~Or\'us, \textit{Variational quantum and quantum-inspired clustering}, Scientific Reports, vol.~13, 13284, 2023.
+
+\bibitem{poggiali_kmeans} A.~Poggiali, A.~Berti, A.~Bernasconi, G.~M. Del~Corso, R.~Guidotti, \textit{Quantum Clustering with k-Means: a Hybrid Approach}, Theoretical Computer Science, 2024.
+
+\bibitem{qlstm2025} R.~Ubale, S.~K.~K., S.~Deshpande, G.~T. Byrd, \textit{Toward Practical Quantum Machine Learning: A Novel Hybrid Quantum LSTM for Fraud Detection}, arXiv:2505.00137, April 2025.
+
+\bibitem{qsmote} J.~Thompson et al., \textit{A Quantum Approach to Synthetic Minority Oversampling Technique (SMOTE)}, Quantum Machine Intelligence, 2025.
+
+\bibitem{abbou2025vqc} F.~M. Abbou, M.~Bouhadda, L.~Bouanane, M.~Kettani, F.~Abdi, A.~Abid, \textit{Comprehensive Analysis of VQC for Financial Fraud Detection: A Comparative Study of Quantum Encoding Techniques and Architectural Optimizations}, arXiv:2509.25245, September 2025.
+
+\bibitem{elalami2026} M.~El~Alami, N.~Innan, M.~Shafique, M.~Bennai, \textit{Comparative Performance Analysis of Quantum Machine Learning Architectures for Credit Card Fraud Detection}, arXiv:2412.19441, January 2026.
+
+\bibitem{kaggle_creditcard} \textit{Credit Card Fraud Detection}, public dataset, Kaggle. \url{https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud}.
+
+\bibitem{kaggle_breastcancer} \textit{Breast Cancer Wisconsin (Diagnostic) Data Set}, public dataset, Kaggle. \url{https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data}.
+
+\bibitem{singh2025} Navneet Singh and Shiva Raj Pokhrel, IEEE, Senior Member, \textit{Modeling Feature Maps for Quantum Machine Learning}, arXiv:2501.08205v1, August 2025.
+
+\bibitem{schuld2020} M.~Schuld, A.~Bocharov, K.~M. Svore, and N.~Wiebe, \textit{Circuit-centric quantum classifiers}, Physical Review A, vol.~101, no.~3, p.~032308, 2020.
+
+\bibitem{herr2021} Daniel Herr et al., 2021, Quantum Sci.\ Technol.\ 6 045004.
+
+\bibitem{aftabi2023} Seyyede Zahra Aftabi, Ali Ahmadi, Saeed Farzi, \textit{Fraud detection in financial statements using data mining and GAN models}, Expert Systems With Applications 227 (2023) 120144.
+
+\bibitem{qgan2023} \textit{Quantum Generative Adversarial Networks: Bridging Classical and Quantum Realms}, arXiv:2312.09939v1 [quant-ph], 15 Dec 2023.
+
+\end{thebibliography}
+
+\end{document}
