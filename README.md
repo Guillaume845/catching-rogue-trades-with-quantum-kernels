@@ -76,7 +76,7 @@ Synthetic trades, 3 % anomalies (a random ranking has an average precision of 0.
 
 Mean ± 95 % confidence interval over the 5 seeds. Full tables, with MCC and the breast cancer dataset, are in [`results/benchmark_summary.md`](results/benchmark_summary.md).
 
-The quantum one-class SVM detects the planted anomalies well above chance, but the RBF one-class SVM with a tuned width does slightly better. In the supervised setting the QSVM and the RBF SVM are within each other's confidence intervals. With 6 simulated, noiseless qubits there is no sign of a quantum advantage on this task. Labels matter much more than the choice of kernel: all supervised models reach an average precision around 0.75, against 0.25 to 0.44 without labels. Training a random forest on the 5 % of trades flagged by the one-class SVM did not help; it mostly reproduces the detector's own ranking.
+The quantum one-class SVM detects the planted anomalies well above chance. With the plain ZZ map it has the best ROC AUC of the unsupervised models (0.91), so its overall ranking of trades is good, but the RBF one-class SVM with a tuned width puts more true anomalies at the very top of the list and gets a higher average precision. In the supervised setting the QSVM and the RBF SVM are within each other's confidence intervals. With 6 simulated, noiseless qubits there is no sign of a quantum advantage on this task. Labels matter much more than the choice of kernel: all supervised models reach an average precision around 0.75, against 0.25 to 0.44 without labels. Training a random forest on the 5 % of trades flagged by the one-class SVM did not help; it mostly reproduces the detector's own ranking.
 
 On breast cancer, the one-class models reach a ROC AUC between 0.60 and 0.66. Malignant tumours make up 37 % of that dataset, so they are a second class rather than anomalies; the dataset is useful as a check for the supervised models (average precision about 0.98) but not for anomaly detection.
 
@@ -115,6 +115,14 @@ On 200 synthetic trades with 10 anomalies, the setting of the report, with the t
 | k-means distance | 0.55 ± 0.20 | 0.42 ± 0.17 |
 
 Version 3 is far better than version 1, whose scores are close to chance (0.05), and comparable to a k-means baseline; with 10 anomalies the intervals are too wide to separate them. Version 1 is also sensitive to initialisation: on the three-blob example of the original notebook, the adjusted Rand index ranges from 0.43 to 1.0 across random starts. Version 3 sometimes merges two clusters, as in the animation, while still leaving outliers apart. Both versions scale as $N^2$, which is one reason the report used the one-class SVM on larger samples.
+
+## So, is the quantum kernel useful here?
+
+It catches suspicious trades, and on this task it does about as well as standard classical methods, not better. This matches careful benchmarks in the literature (Bowles, Ahmed and Schuld, 2024), where simple classical models match or beat quantum models at small scale.
+
+Speed does not help either, at least not today. The one-class SVM needs the kernel for every pair of training points: with 2,000 trades, about two million entries. On hardware each entry is estimated from repeated runs of the circuit, and resolving differences of 0.01 between entries takes on the order of $10^4$ shots. That is around $10^{10}$ circuit executions, which at a few thousand shots per second means weeks of machine time. The Gaussian Gram matrix of the same trades takes well under a second on a laptop, and so does the exact simulation of a 6-qubit circuit.
+
+A real advantage would need a kernel that is hard to compute classically and that also matches the structure of the data. Such kernels exist for specially constructed problems (Liu, Arunachalam and Temme, 2021), but nothing indicates that trading anomalies have that kind of structure, and with more qubits the concentration shown above works against it. What the project does show is where the performance of the quantum kernel comes from, and that its bandwidth matters more than the fact that it is quantum.
 
 ## What I learned
 
@@ -163,6 +171,8 @@ tests/                     40 tests, including comparisons with Qiskit
 - P. Bermejo and R. Orús, *Variational quantum and quantum-inspired clustering*, Scientific Reports 13, 2023.
 - S. Thanasilp, S. Wang, M. Cerezo and Z. Holmes, *Exponential concentration and untrainability in quantum kernel methods*, arXiv:2208.11060, 2022.
 - R. Shaydulin and S. M. Wild, *Importance of kernel bandwidth in quantum machine learning*, Phys. Rev. A 106, 2022.
+- J. Bowles, S. Ahmed and M. Schuld, *Better than classical? The subtle art of benchmarking quantum machine learning models*, arXiv:2403.07059, 2024.
+- Y. Liu, S. Arunachalam and K. Temme, *A rigorous and robust quantum speed-up in supervised machine learning*, Nature Physics 17, 2021.
 - N. V. Chawla et al., *SMOTE: Synthetic minority over-sampling technique*, JAIR 16, 2002.
 
 The code written for this repository is under the MIT license. The report belongs to its six authors, and the original VQC notebook to Stanislas Mischler.
