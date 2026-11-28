@@ -35,10 +35,10 @@ K(x, x') = \big\langle \phi(x), \phi(x') \big\rangle_{\mathcal{H}} ,
 so $`\phi`$ never has to be computed explicitly. Any such kernel gives a positive semidefinite Gram matrix $`G_{ij} = K(x_i, x_j)`$, because for every vector $`c`$
 
 ```math
-c^\top G \, c \;=\; \sum_{i,j} c_i c_j \, \big\langle \phi(x_i), \phi(x_j) \big\rangle \;=\; \Big\lVert \sum_i c_i \, \phi(x_i) \Big\rVert^2 \;\ge\; 0 .
+c^\top G \, c \;=\; \sum_{i,j} c_i c_j \, \big\langle \phi(x_i), \phi(x_j) \big\rangle \;=\; \Big\| \sum_i c_i \, \phi(x_i) \Big\|^2 \;\ge\; 0 .
 ```
 
-A quantum kernel takes for $`\mathcal{H}`$ the space of operators on $`n`$ qubits, with the Hilbert-Schmidt inner product $`\langle A, B \rangle = \operatorname{Tr}(A^\dagger B)`$, and maps each point to the density matrix of an encoded state:
+A quantum kernel takes for $`\mathcal{H}`$ the space of operators on $`n`$ qubits, with the Hilbert-Schmidt inner product $`\langle A, B \rangle = \mathrm{Tr}(A^\dagger B)`$, and maps each point to the density matrix of an encoded state:
 
 ```math
 \phi(x) = \rho(x) = |\psi(x)\rangle\langle\psi(x)| ,
@@ -47,7 +47,7 @@ A quantum kernel takes for $`\mathcal{H}`$ the space of operators on $`n`$ qubit
 ```
 
 ```math
-K(x, x') = \operatorname{Tr}\!\big[\rho(x)\, \rho(x')\big] = \big|\langle \psi(x') \,|\, \psi(x) \rangle\big|^2 .
+K(x, x') = \mathrm{Tr}\big[\rho(x)\, \rho(x')\big] = \big|\langle \psi(x') \,|\, \psi(x) \rangle\big|^2 .
 ```
 
 This feature space has real dimension $`4^n`$: beyond a few dozen qubits a classical computer cannot even store $`\phi(x)`$, while a quantum computer can still estimate $`K`$. On hardware one runs $`U(x)`$, then $`U(x')^\dagger`$, and measures; the probability of reading $`0 \cdots 0`$ is exactly $`K(x, x')`$.
@@ -59,7 +59,7 @@ With $`S`$ shots the estimate $`\hat K`$ is a binomial frequency:
 ```math
 \mathbb{E}\big[\hat K\big] = K ,
 \qquad
-\operatorname{Var}\big[\hat K\big] = \frac{K \, (1 - K)}{S} .
+\mathrm{Var}\big[\hat K\big] = \frac{K \, (1 - K)}{S} .
 ```
 
 ### The ZZ feature map
@@ -94,7 +94,7 @@ The one-class SVM (Schölkopf et al., 2001) separates the training data from the
 
 ```math
 \begin{aligned}
-\min_{w, \, \xi, \, \rho} \quad & \frac{1}{2} \lVert w \rVert^2 + \frac{1}{\nu N} \sum_{i=1}^{N} \xi_i - \rho \\
+\min_{w, \, \xi, \, \rho} \quad & \frac{1}{2} \| w \|^2 + \frac{1}{\nu N} \sum_{i=1}^{N} \xi_i - \rho \\
 \text{s.t.} \quad & \langle w, \phi(x_i) \rangle \ge \rho - \xi_i , \quad \xi_i \ge 0 , \qquad i = 1, \dots, N .
 \end{aligned}
 ```
@@ -102,7 +102,7 @@ The one-class SVM (Schölkopf et al., 2001) separates the training data from the
 With multipliers $`\alpha_i \ge 0`$ for the margin constraints and $`\beta_i \ge 0`$ for the positivity of the slacks, the Lagrangian is
 
 ```math
-\mathcal{L}(w, \xi, \rho; \alpha, \beta) = \frac{1}{2} \lVert w \rVert^2 + \frac{1}{\nu N} \sum_i \xi_i - \rho - \sum_i \alpha_i \big( \langle w, \phi(x_i) \rangle - \rho + \xi_i \big) - \sum_i \beta_i \, \xi_i .
+\mathcal{L}(w, \xi, \rho; \alpha, \beta) = \frac{1}{2} \| w \|^2 + \frac{1}{\nu N} \sum_i \xi_i - \rho - \sum_i \alpha_i \big( \langle w, \phi(x_i) \rangle - \rho + \xi_i \big) - \sum_i \beta_i \, \xi_i .
 ```
 
 Setting the derivatives with respect to $`w`$, $`\xi_i`$ and $`\rho`$ to zero gives
@@ -160,7 +160,7 @@ and Tomek links then remove the pairs of points from opposite classes that are e
 For two nearby inputs, the fidelity between pure states has a second-order expansion governed by the quantum Fisher information $`F_Q(x)`$ of the encoding:
 
 ```math
-K(x, x + \delta) \;=\; 1 - \frac{1}{4} \, \delta^\top F_Q(x) \, \delta + O\big(\lVert \delta \rVert^3\big) .
+K(x, x + \delta) \;=\; 1 - \frac{1}{4} \, \delta^\top F_Q(x) \, \delta + O\big(\| \delta \|^3\big) .
 ```
 
 Scaling the inputs by $`c`$ scales $`\delta`$ by $`c`$, so near the diagonal
@@ -168,7 +168,7 @@ Scaling the inputs by $`c`$ scales $`\delta`$ by $`c`$, so near the diagonal
 ```math
 K_c(x, x + \delta) \approx 1 - \frac{c^2}{4} \, \delta^\top F_Q \, \delta ,
 \qquad \text{to compare with} \qquad
-e^{-\gamma \lVert \delta \rVert^2} \approx 1 - \gamma \, \lVert \delta \rVert^2
+e^{-\gamma \| \delta \|^2} \approx 1 - \gamma \, \| \delta \|^2
 ```
 
 for a Gaussian kernel. The bandwidth $`c`$ plays the role of $`\sqrt{\gamma}`$: it sets the distance at which two trades stop looking alike. If it is too large every pair looks different, and if it is too small every pair looks the same.
@@ -236,7 +236,7 @@ With the plain ZZ map (bandwidth $`c = 1`$), the off-diagonal kernel values on t
 ```math
 \mathbb{E}[K] = \frac{1}{d} ,
 \qquad
-\operatorname{Var}[K] = \frac{d - 1}{d^2 \, (d + 1)} \;\approx\; 4^{-n} ,
+\mathrm{Var}[K] = \frac{d - 1}{d^2 \, (d + 1)} \;\approx\; 4^{-n} ,
 ```
 
 so telling two entries apart through the shot noise $`\sqrt{K(1-K)/S}`$ would need a number of shots $`S`$ growing like $`2^n`$. On real data the decay is much slower than for random states (dotted line), but the trend is the same.
