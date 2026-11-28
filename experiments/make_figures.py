@@ -192,9 +192,43 @@ def circuit():
     plt.close(fig)
 
 
+def pca_variance():
+    """Share of each standardised trade feature's variance kept by the 6 principal components."""
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+
+    from qfraud.features import FEATURE_NAMES, TradeFeaturizer
+    from qfraud.synthetic_trades import generate_trades
+
+    trades = generate_trades(n_trades=3000, seed=0)
+    X = TradeFeaturizer().fit(trades).transform(trades)
+    Z = StandardScaler().fit_transform(np.nan_to_num(X))
+    pca = PCA(6).fit(Z)
+    kept = (pca.components_ ** 2 * pca.explained_variance_[:, None]).sum(0) / Z.var(0)
+    pretty = {"hour_sin": "booking hour (sin)", "hour_cos": "booking hour (cos)", "weekend": "weekend",
+              "notional_z": "notional vs product", "maturity_z": "maturity vs product",
+              "log_booking_delay": "booking delay", "modified_by_other": "edited by other user",
+              "editor_remote": "editor remote", "cross_border": "cross-border", "pair_rarity": "country-pair rarity"}
+    names = [pretty.get(f, f.replace("desk_", "desk: ")) for f in FEATURE_NAMES]
+    order = np.argsort(kept)
+    highlight = {"notional vs product", "maturity vs product", "booking delay"}
+    fig, ax = plt.subplots(figsize=(7, 4.6))
+    cols = [CLASSICAL if names[i] in highlight else OTHER for i in order]
+    ax.barh([names[i] for i in order], kept[order], color=cols, height=0.7)
+    for k, i in enumerate(order):
+        ax.text(kept[i] + 0.01, k, f"{kept[i]:.0%}", va="center", fontsize=8.5, color=TEXT)
+    ax.set_xlim(0, 1.1)
+    ax.set_xlabel("share of the feature's variance kept by the 6 principal components")
+    ax.set_title(f"PCA to 6 components keeps {pca.explained_variance_ratio_.sum():.0%} of the variance, "
+                 "but not evenly", loc="left", fontsize=10.5)
+    fig.savefig(FIG / "pca_variance_kept.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     FIG.mkdir(exist_ok=True)
     circuit()
+    pca_variance()
     for f in (benchmark, concentration, vqc):
         try:
             f()
