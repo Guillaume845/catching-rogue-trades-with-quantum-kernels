@@ -325,7 +325,7 @@ A real advantage would need a kernel that is hard to compute classically and tha
 
 ## What I learned
 
-The most useful step was to stop treating the quantum kernel as a quantum object and ask what its width is. Once the bandwidth was in the picture, the concentration curves and the comparison with the Gaussian kernel made sense. The other lesson is about evaluation: the average precision of the tuned quantum detector ranges from 0.24 to 0.41 across the five random splits, so a single split could have made it look either worse or better than the Gaussian kernel.
+The most useful step was to stop treating the quantum kernel as a quantum object and ask what its width is. Once the bandwidth was in the picture, the concentration curves and the comparison with the Gaussian kernel made sense. The other lesson is about evaluation: across the five random splits, the average precision of the quantum detectors ranges from 0.24 to 0.47. On one split the plain quantum kernel edges out the Gaussian kernel (0.47 against 0.46), on another the tuned one is 0.18 behind, so a single split could have told either story.
 
 ## Reproduce
 
