@@ -11,6 +11,7 @@ experiments:
 	$(PY) experiments/benchmark.py
 	$(PY) experiments/kernel_concentration.py
 	$(PY) experiments/vqc_eval.py
+	$(PY) experiments/timing.py
 
 figures:
 	$(PY) experiments/make_figures.py

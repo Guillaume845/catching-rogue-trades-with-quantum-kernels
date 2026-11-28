@@ -63,18 +63,18 @@ Each run splits the data 50/20/30 into train, validation and test, stratified, o
 
 Synthetic trades, 3 % anomalies (a random ranking has an average precision of 0.03):
 
-| Model | Avg. precision | ROC AUC | F1 |
-|---|---|---|---|
-| Q-OCSVM, plain ZZ map | 0.35 ± 0.06 | 0.91 ± 0.01 | 0.44 ± 0.04 |
-| Q-OCSVM, tuned bandwidth | 0.35 ± 0.07 | 0.79 ± 0.08 | 0.46 ± 0.10 |
-| RBF one-class SVM, tuned width | 0.44 ± 0.04 | 0.86 ± 0.05 | 0.47 ± 0.12 |
-| Isolation Forest | 0.34 ± 0.07 | 0.89 ± 0.02 | 0.38 ± 0.08 |
-| Q-OCSVM pseudo-labels, then random forest | 0.25 ± 0.06 | 0.89 ± 0.01 | 0.28 ± 0.14 |
-| QSVM (supervised, SMOTE-Tomek) | 0.73 ± 0.08 | 0.97 ± 0.03 | 0.62 ± 0.07 |
-| RBF SVM (supervised, SMOTE-Tomek) | 0.76 ± 0.05 | 0.99 ± 0.01 | 0.68 ± 0.05 |
-| Random forest (supervised) | 0.74 ± 0.05 | 0.99 ± 0.01 | 0.65 ± 0.09 |
+| Model | Avg. precision | ROC AUC | F1 | Time, laptop | Time, quantum hardware (estimate) |
+|---|---|---|---|---|---|
+| Q-OCSVM, plain ZZ map | 0.35 ± 0.06 | 0.91 ± 0.01 | 0.44 ± 0.04 | 0.13 s (simulated) | about 2 months |
+| Q-OCSVM, tuned bandwidth | 0.35 ± 0.07 | 0.79 ± 0.08 | 0.46 ± 0.10 | 0.12 s (simulated) | about 2 months |
+| RBF one-class SVM, tuned width | 0.44 ± 0.04 | 0.86 ± 0.05 | 0.47 ± 0.12 | 0.07 s | |
+| Isolation Forest | 0.34 ± 0.07 | 0.89 ± 0.02 | 0.38 ± 0.08 | 0.38 s | |
+| Q-OCSVM pseudo-labels, then random forest | 0.25 ± 0.06 | 0.89 ± 0.01 | 0.28 ± 0.14 | 0.81 s (simulated) | about 1 month |
+| QSVM (supervised, SMOTE-Tomek) | 0.73 ± 0.08 | 0.97 ± 0.03 | 0.62 ± 0.07 | 0.30 s (simulated) | about 5 months |
+| RBF SVM (supervised, SMOTE-Tomek) | 0.76 ± 0.05 | 0.99 ± 0.01 | 0.68 ± 0.05 | 0.24 s | |
+| Random forest (supervised) | 0.74 ± 0.05 | 0.99 ± 0.01 | 0.65 ± 0.09 | 0.71 s | |
 
-Mean ± 95 % confidence interval over the 5 seeds. Full tables, with MCC and the breast cancer dataset, are in [`results/benchmark_summary.md`](results/benchmark_summary.md).
+Mean ± 95 % confidence interval over the 5 seeds. Full tables, with MCC and the breast cancer dataset, are in [`results/benchmark_summary.md`](results/benchmark_summary.md). Times are for one fit and one scoring with a fixed configuration (1,500 training trades, 900 test trades, without the hyperparameter search), from [`experiments/timing.py`](experiments/timing.py). On a laptop the quantum kernels are simulated exactly, which is cheap at 6 qubits. The hardware column counts the kernel entries a quantum computer would have to estimate (2.5 million for the one-class SVM, 6.8 million for the QSVM after oversampling) and assumes 10,000 shots per entry at 5,000 shots per second; it is an order of magnitude, not a measurement.
 
 The quantum one-class SVM detects the planted anomalies well above chance. With the plain ZZ map it has the best ROC AUC of the unsupervised models (0.91), so its overall ranking of trades is good, but the RBF one-class SVM with a tuned width puts more true anomalies at the very top of the list and gets a higher average precision. In the supervised setting the QSVM and the RBF SVM are within each other's confidence intervals. With 6 simulated, noiseless qubits there is no sign of a quantum advantage on this task. Labels matter much more than the choice of kernel: all supervised models reach an average precision around 0.75, against 0.25 to 0.44 without labels. Training a random forest on the 5 % of trades flagged by the one-class SVM did not help; it mostly reproduces the detector's own ranking.
 
@@ -120,7 +120,7 @@ Version 3 is far better than version 1, whose scores are close to chance (0.05),
 
 It catches suspicious trades, and on this task it does about as well as standard classical methods, not better. This matches careful benchmarks in the literature (Bowles, Ahmed and Schuld, 2024), where simple classical models match or beat quantum models at small scale.
 
-Speed does not help either, at least not today. The one-class SVM needs the kernel for every pair of training points: with 2,000 trades, about two million entries. On hardware each entry is estimated from repeated runs of the circuit, and resolving differences of 0.01 between entries takes on the order of $10^4$ shots. That is around $10^{10}$ circuit executions, which at a few thousand shots per second means weeks of machine time. The Gaussian Gram matrix of the same trades takes well under a second on a laptop, and so does the exact simulation of a 6-qubit circuit.
+Speed does not help either, at least not today. The kernel methods need one kernel value per pair of trades, and on hardware each value is estimated from repeated runs of the circuit; resolving differences of 0.01 between entries takes on the order of $10^4$ shots. For the one-class SVM on 1,500 trades this adds up to about $2.5 	imes 10^{10}$ circuit executions, roughly two months of machine time at a few thousand shots per second, against a fraction of a second for the Gaussian kernel on a laptop (see the time columns above). The comparison only becomes interesting once the circuit is too large to simulate, which is also where the kernel concentrates.
 
 A real advantage would need a kernel that is hard to compute classically and that also matches the structure of the data. Such kernels exist for specially constructed problems (Liu, Arunachalam and Temme, 2021), but nothing indicates that trading anomalies have that kind of structure, and with more qubits the concentration shown above works against it. What the project does show is where the performance of the quantum kernel comes from, and that its bandwidth matters more than the fact that it is quantum.
 
@@ -140,7 +140,7 @@ pip install -e ".[dev]"
 make all        # tests, experiments (30 to 40 min on a laptop), figures and animations
 ```
 
-Without `make`: `python experiments/benchmark.py`, `python experiments/kernel_concentration.py`, `python experiments/vqc_eval.py`, `python experiments/make_figures.py`, then the two scripts in `simulation/`. Seeds are fixed. [`notebooks/01_guided_tour.ipynb`](notebooks/01_guided_tour.ipynb) runs the pipeline on a small example. Qiskit is only needed for the cross-check tests and the original VQC notebook.
+Without `make`: `python experiments/benchmark.py`, `python experiments/kernel_concentration.py`, `python experiments/vqc_eval.py`, `python experiments/timing.py`, `python experiments/make_figures.py`, then the two scripts in `simulation/`. Seeds are fixed. [`notebooks/01_guided_tour.ipynb`](notebooks/01_guided_tour.ipynb) runs the pipeline on a small example. Qiskit is only needed for the cross-check tests and the original VQC notebook.
 
 ## Repository layout
 
@@ -154,7 +154,7 @@ src/qfraud/
   features.py              trade features
   evaluation.py            splits, thresholds chosen on validation, confidence intervals
   vqc/                     variational quantum clustering, versions 1 and 3
-experiments/               benchmark, kernel concentration, VQC evaluation, figures
+experiments/               benchmark, kernel concentration, VQC evaluation, timing, figures
 simulation/                the two animations
 notebooks/                 guided tour and the original VQC notebook
 docs/index.html            interactive kernel explorer (GitHub Pages)
