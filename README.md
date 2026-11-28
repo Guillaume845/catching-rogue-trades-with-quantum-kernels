@@ -22,6 +22,27 @@ The final report is in [`report/`](report/), in the original French ([`psc_final
 
 During the year, our main difficulty was evaluation: the bank data had no fraud labels, so we could describe what the models flagged but not measure how much they missed. For this repository I rewrote the code as a single package and built a synthetic trading desk with planted anomalies, so that every method can be scored against a ground truth with the same protocol. Some numbers changed in the process, including some of ours from the report; the ones below are the ones I trust.
 
+## Weak signals in the bank data
+
+On the BNP Paribas sample we ranked trades by anomaly score and went through the top of the list with our tutor. The flagged trades were not random: most of them fell into six groups that a control team recognises immediately.
+
+| Family | Description |
+|---|---|
+| night booking | entered during the trader's night, often from another country |
+| absurd maturity | maturities above 25,000 days on products that never have them |
+| back-dated | months between trade date and input date |
+| third-party edit | ticket last modified by another user, from another location |
+| extreme notional | size far above the usual range for the product |
+| rare cross-border | trader and portfolio in two countries that rarely work together |
+
+None of these is evidence of fraud on its own, but they are exactly the trades a risk team wants to look at first. It was the result our group was proudest of, and also the one we could not quantify, since no one knew which trades were actual frauds.
+
+## Synthetic trading desk
+
+To get that missing ground truth, `src/qfraud/synthetic_trades.py` generates normal trades (five desks, thirteen products with their own notional and maturity distributions, traders in six countries with local office hours, a few legitimate cross-border pairs and late bookings) and plants the six families above at a 3 % rate. Each anomaly modifies a single field of an otherwise normal trade, which makes them hard to spot.
+
+The features are those we used on the real data: local booking hour encoded on a circle, weekend flag, notional and maturity relative to the same product (median and MAD), booking delay, edit flags, cross-border flag and frequency of the country pair. They are standardised, projected to 6 components by PCA (one per qubit) and rescaled to $`[0, \pi]`$.
+
 ## The method in equations
 
 ### The kernel trick
@@ -99,6 +120,11 @@ The one-class SVM (Schölkopf et al., 2001) separates the training data from the
 \end{aligned}
 ```
 
+Its dual only involves inner products, that is the kernel:
+
+<details>
+<summary><b>Derivation of the dual</b></summary>
+
 With multipliers $`\alpha_i \ge 0`$ for the margin constraints and $`\beta_i \ge 0`$ for the positivity of the slacks, the Lagrangian is
 
 ```math
@@ -115,7 +141,9 @@ w = \sum_{i} \alpha_i \, \phi(x_i) ,
 \sum_{i} \alpha_i = 1 .
 ```
 
-Substituting back eliminates $`w`$, $`\xi`$ and $`\rho`$, and what remains only involves inner products, that is the kernel:
+Substituting back eliminates $`w`$, $`\xi`$ and $`\rho`$ and leaves the dual below.
+
+</details>
 
 ```math
 \begin{aligned}
@@ -166,27 +194,6 @@ e^{-\gamma \| \delta \|^2} \approx 1 - \gamma \, \| \delta \|^2
 ```
 
 for a Gaussian kernel. The bandwidth $`c`$ plays the role of $`\sqrt{\gamma}`$: it sets the distance at which two trades stop looking alike. If it is too large every pair looks different, and if it is too small every pair looks the same.
-
-## Weak signals in the bank data
-
-On the BNP Paribas sample we ranked trades by anomaly score and went through the top of the list with our tutor. The flagged trades were not random: most of them fell into six groups that a control team recognises immediately.
-
-| Family | Description |
-|---|---|
-| night booking | entered during the trader's night, often from another country |
-| absurd maturity | maturities above 25,000 days on products that never have them |
-| back-dated | months between trade date and input date |
-| third-party edit | ticket last modified by another user, from another location |
-| extreme notional | size far above the usual range for the product |
-| rare cross-border | trader and portfolio in two countries that rarely work together |
-
-None of these is evidence of fraud on its own, but they are exactly the trades a risk team wants to look at first. It was the result our group was proudest of, and also the one we could not quantify, since no one knew which trades were actual frauds.
-
-## Synthetic trading desk
-
-To get that missing ground truth, `src/qfraud/synthetic_trades.py` generates normal trades (five desks, thirteen products with their own notional and maturity distributions, traders in six countries with local office hours, a few legitimate cross-border pairs and late bookings) and plants the six families above at a 3 % rate. Each anomaly modifies a single field of an otherwise normal trade, which makes them hard to spot.
-
-The features are those we used on the real data: local booking hour encoded on a circle, weekend flag, notional and maturity relative to the same product (median and MAD), booking delay, edit flags, cross-border flag and frequency of the country pair. They are standardised, projected to 6 components by PCA (one per qubit) and rescaled to $`[0, \pi]`$.
 
 ## Preprocessing: SMOTE, Tomek links and PCA
 
@@ -282,7 +289,7 @@ With the plain ZZ map (bandwidth $`c = 1`$), the off-diagonal kernel values on t
 
 so telling two entries apart through the shot noise $`\sqrt{K(1-K)/S}`$ would need a number of shots $`S`$ growing like $`2^n`$. On real data the decay is much slower than for random states (dotted line), but the trend is the same.
 
-Scaling the angles by a bandwidth $`c < 1`$ (Shaydulin and Wild, 2022) fixes it: with $`c = 0.2`$ the variance stays above 0.05 up to 12 qubits. The bandwidth plays exactly the role of the width of a Gaussian kernel, which explains why the two kernels end up with such similar results.
+Scaling the angles by a bandwidth $`c < 1`$ (Shaydulin and Wild, 2022) fixes it: with $`c = 0.2`$ the variance stays above 0.05 up to 12 qubits. Seen from the bandwidth, the two kernels are close relatives, which is why their results are so similar ([why the bandwidth matters](#why-the-bandwidth-matters)).
 
 The [quantum kernel explorer](https://guillaume845.github.io/catching-rogue-trades-with-quantum-kernels/) ([`docs/index.html`](docs/index.html)) computes the ZZ kernel live in the browser on two clusters of points. Moving the qubit slider shows the two blocks of the Gram matrix fade away, and lowering the bandwidth brings them back.
 
@@ -323,7 +330,7 @@ A real advantage would need a kernel that is hard to compute classically and tha
 
 ## What I learned
 
-The most useful step was to stop treating the quantum kernel as a quantum object and ask what its width is. Once the bandwidth was in the picture, the concentration curves and the comparison with the Gaussian kernel made sense. The other lesson is about evaluation: across the five random splits, the average precision of the quantum detectors ranges from 0.24 to 0.47. On one split the plain quantum kernel edges out the Gaussian kernel (0.47 against 0.46), on another the tuned one is 0.18 behind, so a single split could have told either story.
+Writing the one-layer ZZ kernel in closed form, as an average of $`2^n`$ phases, explained the concentration before any experiment did; I now try to derive what a model should do before running it. The other lesson is about evaluation: across the five random splits, the average precision of the quantum detectors ranges from 0.24 to 0.47. On one split the plain quantum kernel edges out the Gaussian kernel (0.47 against 0.46), on another the tuned one is 0.18 behind, so a single split could have told either story.
 
 ## Reproduce
 
