@@ -225,10 +225,103 @@ def pca_variance():
     plt.close(fig)
 
 
+def preprocessing_schematic():
+    """Three diagrams: how SMOTE adds a point, how Tomek links remove points, what PCA keeps."""
+    MAJ, MIN, SYN = "#9a9a9a", "#f47230", "#f9b38a"
+    rng = np.random.default_rng(7)
+    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.8))
+    for a in axes:
+        a.set_xticks([])
+        a.set_yticks([])
+        a.set_aspect("equal")
+        a.set_xlim(-0.5, 10.5)
+        a.set_ylim(-3.4, 9.2)
+        for s in a.spines.values():
+            s.set_visible(False)
+
+    # SMOTE
+    a = axes[0]
+    mino = np.array([[2.2, 5.6], [3.6, 6.6], [4.1, 4.9], [2.6, 3.9], [5.6, 6.0], [7.6, 2.0]])
+    maj = rng.uniform([0, 0], [10, 8.5], (60, 2))
+    maj = maj[np.min(np.linalg.norm(maj[:, None] - mino[None], axis=-1), axis=1) > 0.9]
+    a.scatter(*maj.T, s=22, c=MAJ, lw=0)
+    xi = mino[2]
+    nn = np.argsort(np.linalg.norm(mino - xi, axis=1))[1:4]
+    for j in nn:
+        a.plot(*zip(xi, mino[j]), color=MIN, lw=1, ls=(0, (3, 3)), alpha=0.7)
+    xnn = mino[nn[0]]
+    new = xi + 0.45 * (xnn - xi)
+    a.plot(*zip(xi, xnn), color=MIN, lw=2.2)
+    a.scatter(*mino.T, s=70, c=MIN, edgecolors="white", lw=1, zorder=3)
+    a.scatter(*new, s=90, c=SYN, edgecolors=MIN, lw=1.5, zorder=4, marker="D")
+    a.annotate(r"$x_i$", xi, xytext=(8, -16), textcoords="offset points", fontsize=12)
+    a.annotate(r"$x_{\mathrm{nn}}$", xnn, xytext=(-34, 8), textcoords="offset points", fontsize=12)
+    a.annotate(r"$\tilde{x} = x_i + \lambda\,(x_{\mathrm{nn}} - x_i)$", new, xytext=(4.6, 8.4),
+               fontsize=11, va="center", arrowprops=dict(arrowstyle="-", color=TEXT, lw=0.8))
+    a.set_title("SMOTE: add a synthetic anomaly", loc="left", fontsize=11.5)
+    a.text(0, -0.6, "dashed: the nearest anomalous neighbours of $x_i$.\n"
+           "One of them is drawn at random, and the new point\n"
+           r"sits at a random fraction $\lambda \in [0, 1]$ of the way.", fontsize=9, color=MUTED, va="top")
+
+    # Tomek links
+    a = axes[1]
+    p_maj, p_min = np.array([5.3, 4.6]), np.array([5.95, 4.2])
+    left = rng.normal([3, 4.2], [1.3, 1.5], (30, 2))
+    right = rng.normal([7.7, 4.2], [1.0, 1.4], (14, 2))
+    left = left[(np.linalg.norm(left - p_min, axis=1) > 1.2) & (left[:, 0] < 5.6)]
+    right = right[(np.linalg.norm(right - p_maj, axis=1) > 1.2) & (right[:, 0] > 6.4)]
+    a.scatter(*left.T, s=22, c=MAJ, lw=0)
+    a.scatter(*right.T, s=55, c=MIN, edgecolors="white", lw=1)
+    a.plot(*zip(p_maj, p_min), color=TEXT, lw=2)
+    a.scatter(*p_maj, s=40, c=MAJ, zorder=3)
+    a.scatter(*p_min, s=70, c=MIN, edgecolors="white", lw=1, zorder=3)
+    mid = (p_maj + p_min) / 2
+    a.add_patch(plt.Circle(mid, 0.8, fill=False, ec=TEXT, lw=1.3, ls=(0, (4, 3))))
+    a.annotate("Tomek link: two classes, each point is\nthe other's nearest neighbour,\nso both are removed",
+               mid + np.array([0, 0.8]), xytext=(1.0, 8.9), fontsize=9.5, va="top",
+               arrowprops=dict(arrowstyle="-", color=TEXT, lw=0.8))
+    a.set_title("Tomek links: clean the boundary", loc="left", fontsize=11.5)
+    a.text(0, -0.6, "Such pairs sit on the boundary between the\nclasses; removing them gives the classifier\n"
+           "a cleaner frontier to learn.", fontsize=9, color=MUTED, va="top")
+
+    # PCA
+    a = axes[2]
+    cloud = rng.multivariate_normal([5, 4], [[4.0, 2.6], [2.6, 2.4]], 70)
+    a.scatter(*cloud.T, s=22, c=MAJ, lw=0)
+    vals, vecs = np.linalg.eigh(np.cov(cloud.T))
+    order = np.argsort(vals)[::-1]
+    c0 = cloud.mean(0)
+    v1 = vecs[:, order[0]] * np.sign(vecs[0, order[0]])
+    v2 = vecs[:, order[1]] * np.sign(vecs[1, order[1]])
+    for v, k, name, col in [(v1, order[0], "PC1: kept", QUANTUM), (v2, order[1], "PC2: dropped", MUTED)]:
+        L = 2.2 * np.sqrt(vals[k])
+        a.annotate("", c0 + L * v, c0, arrowprops=dict(arrowstyle="-|>", color=col, lw=2.4))
+        tip = c0 + L * v
+        if col == QUANTUM:
+            pos, ha = c0 + 0.65 * L * v + 1.4 * np.array([v[1], -v[0]]), "center"
+        else:
+            pos, ha = tip + np.array([-0.4, 0.5]), "right"
+        a.text(*pos, f"{name}\n({vals[k] / vals.sum():.0%} of variance)", fontsize=9, color=col, ha=ha,
+               va="center", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.9), zorder=5)
+    pt = c0 - 1.0 * v1 + 1.9 * v2
+    proj = c0 - 1.0 * v1
+    a.plot(*zip(pt, proj), color=MIN, lw=1.2, ls=(0, (2, 2)))
+    a.scatter(*pt, s=70, c=MIN, edgecolors="white", lw=1, zorder=3)
+    a.scatter(*proj, s=60, c=MIN, marker="x", zorder=3)
+    a.annotate("an anomaly that differs only along PC2\nlands among normal points\nonce projected on PC1", pt,
+               xytext=(0.0, 8.9), fontsize=9.5, va="top", arrowprops=dict(arrowstyle="-", color=TEXT, lw=0.8))
+    a.set_title("PCA: keep the directions of largest variance", loc="left", fontsize=11.5)
+    a.text(0, -0.6, "The projection keeps what varies most,\nnot what separates anomalies.",
+           fontsize=9, color=MUTED, va="top")
+
+    fig.savefig(FIG / "preprocessing_schematic.png")
+    plt.close(fig)
+
 if __name__ == "__main__":
     FIG.mkdir(exist_ok=True)
     circuit()
     pca_variance()
+    preprocessing_schematic()
     for f in (benchmark, concentration, vqc):
         try:
             f()

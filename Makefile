@@ -19,7 +19,6 @@ figures:
 animations:
 	$(PY) simulation/make_trade_stream.py
 	$(PY) simulation/make_vqc_animation.py
-	$(PY) simulation/make_preprocessing_animation.py
 
 notebooks:
 	$(PY) -m jupyter nbconvert --to notebook --execute --inplace notebooks/*.ipynb
