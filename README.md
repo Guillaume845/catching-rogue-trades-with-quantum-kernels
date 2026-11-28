@@ -22,23 +22,87 @@ The final report is in [`report/`](report/), in the original French ([`psc_final
 
 During the year, our main difficulty was evaluation: the bank data had no fraud labels, so we could describe what the models flagged but not measure how much they missed. For this repository I rewrote the code as a single package and built a synthetic trading desk with planted anomalies, so that every method can be scored against a ground truth with the same protocol. Some numbers changed in the process, including some of ours from the report; the ones below are the ones I trust.
 
-## Quantum kernel and one-class SVM
+## The method in equations
 
-A kernel method only needs a similarity $K(x, x')$ between pairs of points. A quantum kernel encodes each point in the state of $n$ qubits with a circuit $U(x)$ and takes the overlap of two states:
+### The kernel trick
 
-$$K(x, x') = |\langle \psi(x') | \psi(x) \rangle|^2, \qquad |\psi(x)\rangle = U(x)\,|0\rangle^{\otimes n}.$$
+A linear method in a feature space $\mathcal{H}$ only ever needs inner products between mapped points. If $\phi : \mathbb{R}^d \to \mathcal{H}$ is a feature map, every quantity the algorithm uses can be written with
 
-On hardware, this is estimated by running $U(x)$ followed by $U(x')^\dagger$ and counting how often the outcome is $0\cdots0$:
+$$K(x, x') = \langle \phi(x), \phi(x') \rangle_{\mathcal{H}},$$
+
+so $\phi$ never has to be computed explicitly. This is the kernel trick. Any such $K$ gives a positive semidefinite Gram matrix $G_{ij} = K(x_i, x_j)$, since $\sum_{ij} c_i c_j G_{ij} = \lVert \sum_i c_i \phi(x_i) \rVert^2 \ge 0$.
+
+A quantum kernel takes for $\mathcal{H}$ the space of operators on $n$ qubits, with the Hilbert-Schmidt inner product $\langle A, B \rangle = \mathrm{Tr}(A^\dagger B)$, and for $\phi$ the density matrix of an encoded state:
+
+$$\phi(x) = \rho(x) = |\psi(x)\rangle\langle\psi(x)|, \qquad |\psi(x)\rangle = U(x)\,|0\rangle^{\otimes n},$$
+
+$$K(x, x') = \mathrm{Tr}\big[\rho(x)\,\rho(x')\big] = |\langle \psi(x') | \psi(x) \rangle|^2 .$$
+
+The feature space has real dimension $4^n$, which is the usual argument for quantum kernels: a classical computer cannot even store $\phi(x)$ beyond a few dozen qubits, while a quantum computer can estimate $K$ directly. On hardware, one runs $U(x)$ followed by $U(x')^\dagger$ and measures; the probability of reading $0\cdots0$ is exactly $K(x, x')$:
 
 ![compute-uncompute circuit](figures/compute_uncompute.png)
 
-The encoding is the ZZ feature map of Havlíček et al. (2019): Hadamards on every qubit, then phases depending on each feature $x_i$ and on products $(\pi - x_i)(\pi - x_j)$ of neighbouring features. I simulate it with a small NumPy statevector simulator (`src/qfraud/kernels.py`). It matches Qiskit to machine precision (`tests/test_kernels.py`) and builds the Gram matrix of a few thousand trades in a fraction of a second.
+With $S$ shots the estimate $\hat K$ is a binomial frequency, so
 
-The one-class SVM (Schölkopf et al., 2001) estimates the support of the normal data. Its dual
+$$\mathbb{E}[\hat K] = K, \qquad \mathrm{Var}[\hat K] = \frac{K(1-K)}{S}.$$
 
-$$\min_{\alpha}\ \tfrac12 \sum_{i,j} \alpha_i \alpha_j K(x_i, x_j) \quad \text{s.t.}\quad 0 \le \alpha_i \le \tfrac{1}{\nu N},\ \ \sum_i \alpha_i = 1$$
+### The ZZ feature map
 
-depends on the data only through the Gram matrix. The quantum computer is only asked how similar two trades are, and the optimisation stays classical, which is what makes the method a realistic candidate for near-term hardware.
+The encoding is the ZZ feature map of Havlíček et al. (2019). One layer applies a Hadamard to every qubit, then a diagonal unitary that multiplies each computational basis state $|b\rangle$, $b \in \{0,1\}^n$, by a phase:
+
+$$U_{ZZ}(x) = D(x)\,H^{\otimes n}, \qquad D(x)\,|b\rangle = e^{i\theta_x(b)}\,|b\rangle,$$
+
+$$\theta_x(b) = 2\sum_{i} x_i\, b_i \;+\; 2\sum_{(i,j)} (\pi - x_i)(\pi - x_j)\,(b_i \oplus b_j),$$
+
+where the second sum runs over neighbouring qubits. With one layer the state is a uniform superposition with data-dependent phases, $|\psi(x)\rangle = 2^{-n/2} \sum_b e^{i\theta_x(b)} |b\rangle$, and the kernel has a closed form:
+
+$$K(x, x') = \Big|\, \frac{1}{2^n} \sum_{b \in \{0,1\}^n} e^{\,i\,[\theta_x(b) - \theta_{x'}(b)]} \Big|^2 .$$
+
+It is the squared modulus of an average of $2^n$ unit complex numbers. When the phase differences spread over the circle, the average cancels out, which is the mechanism behind the concentration discussed below. The bandwidth $c$ simply replaces $x$ by $c\,x$ before encoding.
+
+I simulate this with a small NumPy statevector simulator (`src/qfraud/kernels.py`). It matches Qiskit's `zz_feature_map` to machine precision (`tests/test_kernels.py`) and builds the Gram matrix of a few thousand trades in a fraction of a second.
+
+### The one-class SVM and its dual
+
+The one-class SVM (Schölkopf et al., 2001) looks for a hyperplane in feature space that separates the training data from the origin with the largest margin, while allowing a fraction of points to fall on the wrong side. With $N$ training points and a parameter $\nu \in (0, 1]$, the primal problem is
+
+$$\min_{w,\ \xi,\ \rho}\ \ \frac{1}{2}\lVert w \rVert^2 + \frac{1}{\nu N} \sum_{i=1}^{N} \xi_i - \rho \qquad \text{s.t.} \qquad \langle w, \phi(x_i) \rangle \ge \rho - \xi_i, \quad \xi_i \ge 0 .$$
+
+Introducing multipliers $\alpha_i \ge 0$ for the margin constraints and $\beta_i \ge 0$ for $\xi_i \ge 0$, the Lagrangian is
+
+$$\mathcal{L} = \frac{1}{2}\lVert w \rVert^2 + \frac{1}{\nu N} \sum_i \xi_i - \rho - \sum_i \alpha_i \big( \langle w, \phi(x_i) \rangle - \rho + \xi_i \big) - \sum_i \beta_i \xi_i .$$
+
+Setting its derivatives in $w$, $\xi_i$ and $\rho$ to zero gives
+
+$$w = \sum_i \alpha_i\, \phi(x_i), \qquad \alpha_i = \frac{1}{\nu N} - \beta_i \le \frac{1}{\nu N}, \qquad \sum_i \alpha_i = 1,$$
+
+and substituting back leaves a problem that only involves inner products, that is the kernel:
+
+$$\min_{\alpha \in \mathbb{R}^N}\ \ \frac{1}{2} \sum_{i,j} \alpha_i \alpha_j\, K(x_i, x_j) \qquad \text{s.t.} \qquad 0 \le \alpha_i \le \frac{1}{\nu N}, \quad \sum_i \alpha_i = 1 .$$
+
+This is a convex quadratic program, because the Gram matrix is positive semidefinite. A new trade is scored with
+
+$$f(x) = \sum_i \alpha_i\, K(x_i, x) - \rho, \qquad \rho = \sum_j \alpha_j\, K(x_j, x_i) \ \text{ for any } i \text{ with } 0 < \alpha_i < \tfrac{1}{\nu N},$$
+
+and its anomaly score is $-f(x)$. The parameter $\nu$ has a clean meaning: it is an upper bound on the fraction of training points left outside the boundary and a lower bound on the fraction of support vectors. I use $\nu = 0.05$, a little above the 3 % anomaly rate.
+
+The whole algorithm sees the data only through $K$. The quantum computer is only asked how similar two trades are, and the optimisation stays classical, which is what makes the method a realistic candidate for near-term hardware. The price is the number of kernel entries: $N(N-1)/2$ for training and $N$ per new trade, each needing many shots.
+
+### The supervised QSVM
+
+With labels $y_i \in \{-1, +1\}$, the same kernel goes into the standard soft-margin SVM, whose dual is
+
+$$\max_{\alpha}\ \ \sum_i \alpha_i - \frac{1}{2} \sum_{i,j} \alpha_i \alpha_j\, y_i y_j\, K(x_i, x_j) \qquad \text{s.t.} \qquad 0 \le \alpha_i \le C, \quad \sum_i \alpha_i y_i = 0,$$
+
+with decision function $f(x) = \sum_i \alpha_i y_i K(x_i, x) + b$. Before training, SMOTE creates synthetic anomalies by interpolating between an anomaly $x_i$ and one of its nearest anomalous neighbours $x_{\mathrm{nn}}$, $\tilde x = x_i + \lambda\,(x_{\mathrm{nn}} - x_i)$ with $\lambda \sim \mathcal{U}[0, 1]$, and Tomek links then remove pairs of opposite-class points that are each other's nearest neighbour, which cleans the boundary.
+
+### Why the bandwidth matters
+
+For two nearby inputs, the fidelity of pure states has a second-order expansion governed by the quantum Fisher information $F_Q(x)$ of the encoding:
+
+$$K(x, x + \delta) \approx 1 - \frac{1}{4}\, \delta^\top F_Q(x)\, \delta .$$
+
+Scaling the inputs by $c$ scales $\delta$ by $c$, so near the diagonal the quantum kernel behaves like $1 - \frac{c^2}{4}\,\delta^\top F_Q\, \delta$, to compare with $e^{-\gamma \lVert \delta \rVert^2} \approx 1 - \gamma \lVert \delta \rVert^2$ for a Gaussian kernel. The bandwidth $c$ plays the role of $\sqrt{\gamma}$: it sets the distance at which two trades stop looking alike. Too large, and every pair looks different; too small, and every pair looks the same.
 
 ## Weak signals in the bank data
 
@@ -98,7 +162,11 @@ The most instructive experiment was also the simplest: look at the kernel values
 
 ![Kernel concentration](figures/kernel_concentration.png)
 
-With the plain ZZ map (bandwidth $c = 1$), the off-diagonal kernel values on trade data fall quickly with the number of qubits: their mean goes from 0.57 at 2 qubits to 0.02 at 12, and their variance drops by a factor of 15. Any two trades start to look orthogonal, the Gram matrix approaches the identity, and on hardware the shot noise, of order $1/\sqrt{\text{shots}}$, would exceed the differences between entries. This is the exponential concentration described by Thanasilp et al. (2022). It is much slower on real data than for Haar-random states (dotted line), but the trend is the same.
+With the plain ZZ map (bandwidth $c = 1$), the off-diagonal kernel values on trade data fall quickly with the number of qubits: their mean goes from 0.57 at 2 qubits to 0.02 at 12, and their variance drops by a factor of 15. Any two trades start to look orthogonal, the Gram matrix approaches the identity, and on hardware the shot noise, of order $1/\sqrt{\text{shots}}$, would exceed the differences between entries. This is the exponential concentration described by Thanasilp et al. (2022). For Haar-random states in dimension $d = 2^n$ the kernel values satisfy
+
+$$\mathbb{E}[K] = \frac{1}{d}, \qquad \mathrm{Var}[K] = \frac{d-1}{d^2\,(d+1)} \approx 4^{-n},$$
+
+so telling two entries apart through the shot noise $\sqrt{K(1-K)/S}$ would need a number of shots $S$ growing like $2^n$. On real data the decay is much slower than for random states (dotted line), but the trend is the same.
 
 Scaling the angles by a bandwidth $c < 1$ (Shaydulin and Wild, 2022) fixes it: with $c = 0.2$ the variance stays above 0.05 up to 12 qubits. The bandwidth plays exactly the role of the width of a Gaussian kernel, which explains why the two kernels end up with such similar results.
 
